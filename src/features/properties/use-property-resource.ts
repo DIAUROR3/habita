@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 type ResourceState<T> = { data?: T; error?: unknown; pending: boolean };
 
-export function usePropertyResource<T>(load: (signal: AbortSignal) => Promise<T>) {
+export function usePropertyResource<T>(load: (signal: AbortSignal) => Promise<T>, revision = 0) {
   const [state, setState] = useState<ResourceState<T>>({ pending: true });
   const [attempt, setAttempt] = useState(0);
 
@@ -15,7 +15,7 @@ export function usePropertyResource<T>(load: (signal: AbortSignal) => Promise<T>
       (error: unknown) => { if (!controller.signal.aborted) setState({ error, pending: false }); },
     );
     return () => controller.abort();
-  }, [load, attempt]);
+  }, [load, attempt, revision]);
 
   function retry() {
     setState({ pending: true });

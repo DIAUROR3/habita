@@ -1,6 +1,7 @@
 import type { PropertyStatus, Role } from "@/generated/prisma/enums";
 
 export const agentPath = "/dashboard/agente";
+export const supervisorPath = "/dashboard/supervisor";
 
 export const statusLabels = {
   DRAFT: "Borrador",
@@ -22,10 +23,11 @@ type Review = {
   actor: { name: string; role: Role };
 };
 
-export type AgentProperty = {
+export type PrivateProperty = {
   id: string;
   categoryId: string;
   category: Category;
+  agent: { name: string };
   title: string;
   description: string;
   imageUrl: string | null;
@@ -42,7 +44,7 @@ export type AgentProperty = {
 };
 
 export type PropertyList = {
-  items: AgentProperty[];
+  items: PrivateProperty[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
 };
 

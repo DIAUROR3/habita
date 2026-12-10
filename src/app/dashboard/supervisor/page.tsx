@@ -1,20 +1,25 @@
 import type { Metadata } from "next";
-import { ClipboardCheck } from "lucide-react";
+import type { PropertyStatus } from "@/generated/prisma/enums";
 import { requireDashboardUser } from "@/features/auth/dashboard-session";
+import { PrivatePropertyDashboard } from "@/features/properties/private-property-dashboard";
+import { supervisorPath } from "@/features/properties/property-api";
 
 export const metadata: Metadata = { title: "Panel de supervisor" };
 
-export default async function SupervisorDashboard() {
+const reviewStatuses: PropertyStatus[] = ["IN_REVIEW", "APPROVED", "RETURNED"];
+
+export default async function SupervisorDashboard({ searchParams }: PageProps<"/dashboard/supervisor">) {
   await requireDashboardUser("SUPERVISOR");
 
   return (
-    <section className="dashboard-home">
-      <h1>Panel de supervisor</h1>
-      <section className="dashboard-module">
-        <ClipboardCheck size={24} strokeWidth={1.5} aria-hidden="true" />
-        <h2>Revisión de propiedades</h2>
-        <p>La bandeja de propiedades enviadas a revisión estará disponible en una próxima etapa.</p>
-      </section>
+    <section className="dashboard-home agent-page">
+      <header className="agent-heading">
+        <div>
+          <h1>Revisión de propiedades</h1>
+          <p>Consulta los envíos de los agentes y las decisiones registradas.</p>
+        </div>
+      </header>
+      <PrivatePropertyDashboard basePath={supervisorPath} statuses={reviewStatuses} defaultStatus="IN_REVIEW" showAgent raw={await searchParams} />
     </section>
   );
 }

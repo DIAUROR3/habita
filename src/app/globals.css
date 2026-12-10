@@ -329,3 +329,8 @@ button { cursor: pointer; }
   .agent-property-title { min-height: 44px; }
   .agent-list-price { text-align: left; }
 }
+
+.review-form { display: grid; gap: .85rem; }
+.review-form h2 + p { margin-top: 0; }
+.review-form .field [aria-invalid="true"] { border-color: #922e25; }
+.review-form .agent-actions { margin: 0; }

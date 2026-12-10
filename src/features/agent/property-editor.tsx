@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createPropertySchema, type CreatePropertyInput } from "@/features/properties/property.schema";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
-import { agentPath, editable, formatAmount, formatRate, requestData, type AgentProperty, type Category, type ExchangeRate } from "./property-api";
-import { RequestError, useAgentNotice } from "./agent-feedback";
-import { usePropertyResource } from "./use-property-resource";
+import { agentPath, editable, formatAmount, formatRate, requestData, type PrivateProperty, type Category, type ExchangeRate } from "@/features/properties/property-api";
+import { RequestError, usePropertyNotice } from "@/features/properties/property-feedback";
+import { usePropertyResource } from "@/features/properties/use-property-resource";
 
 function loadCategories(signal: AbortSignal) {
   return requestData<Category[]>("/api/categories", { signal });
@@ -31,7 +31,7 @@ export function AgentPropertyEditor({ id }: { id?: string }) {
 }
 
 function EditProperty({ id }: { id: string }) {
-  const load = useCallback((signal: AbortSignal) => requestData<AgentProperty>(`/api/properties/${id}`, { signal }), [id]);
+  const load = useCallback((signal: AbortSignal) => requestData<PrivateProperty>(`/api/properties/${id}`, { signal }), [id]);
   const { data, error, pending, retry } = usePropertyResource(load);
   if (pending) return <p role="status">Cargando propiedad…</p>;
   if (!data) return <RequestError error={error} retry={retry} />;
@@ -77,7 +77,7 @@ function safePreview(source: string) {
   return null;
 }
 
-function PropertyForm({ property }: { property?: AgentProperty }) {
+function PropertyForm({ property }: { property?: PrivateProperty }) {
   const categories = usePropertyResource(loadCategories);
   const rate = usePropertyResource(loadRate);
   const [price, setPrice] = useState(property?.priceUsd ?? "");
@@ -87,7 +87,7 @@ function PropertyForm({ property }: { property?: AgentProperty }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<unknown>();
   const [saving, setSaving] = useState(false);
-  const notify = useAgentNotice();
+  const notify = usePropertyNotice();
   const router = useRouter();
 
   function attrs(name: FieldName) {
@@ -131,7 +131,7 @@ function PropertyForm({ property }: { property?: AgentProperty }) {
     const body: CreatePropertyInput = parsed.data;
 
     try {
-      const result = await requestData<AgentProperty>(property ? `/api/properties/${property.id}` : "/api/properties", {
+      const result = await requestData<PrivateProperty>(property ? `/api/properties/${property.id}` : "/api/properties", {
         method: property ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

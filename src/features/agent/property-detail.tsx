@@ -4,16 +4,16 @@ import { useCallback, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Send, Trash2 } from "lucide-react";
-import { PropertyPhoto } from "@/features/public-portal/property-photo";
-import { RequestError, StatusBadge, useAgentNotice } from "./agent-feedback";
-import { agentPath, editable, formatAmount, formatDate, requestData, statusLabels, type AgentProperty } from "./property-api";
-import { usePropertyResource } from "./use-property-resource";
+import { PropertyRecord, PropertyRecordHeading } from "@/features/properties/property-record";
+import { RequestError, usePropertyNotice } from "@/features/properties/property-feedback";
+import { agentPath, editable, requestData, type PrivateProperty } from "@/features/properties/property-api";
+import { usePropertyResource } from "@/features/properties/use-property-resource";
 
 type Action = "submit" | "delete";
 
 export function AgentPropertyDetail({ id }: { id: string }) {
   const path = `/api/properties/${id}`;
-  const load = useCallback((signal: AbortSignal) => requestData<AgentProperty>(path, { signal }), [path]);
+  const load = useCallback((signal: AbortSignal) => requestData<PrivateProperty>(path, { signal }), [path]);
   const { data, pending, error, retry } = usePropertyResource(load);
 
   return (
@@ -30,14 +30,14 @@ export function AgentPropertyDetail({ id }: { id: string }) {
   );
 }
 
-function PropertyDetails({ property }: { property: AgentProperty }) {
+function PropertyDetails({ property }: { property: PrivateProperty }) {
   const [current, setCurrent] = useState(property);
   const [action, setAction] = useState<Action>("submit");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const dialog = useRef<HTMLDialogElement>(null);
   const router = useRouter();
-  const notify = useAgentNotice();
+  const notify = usePropertyNotice();
   const lastReturn = current.reviews.find((review) => review.newStatus === "RETURNED" && review.observations);
   const base = `/api/properties/${current.id}`;
   const deleteAction = action === "delete";
@@ -62,7 +62,7 @@ function PropertyDetails({ property }: { property: AgentProperty }) {
         notify("Borrador eliminado.");
         router.replace(agentPath);
       } else {
-        const updated = await requestData<AgentProperty>(`${base}/submit`, { method: "POST" });
+        const updated = await requestData<PrivateProperty>(`${base}/submit`, { method: "POST" });
         setCurrent(updated);
         dialog.current?.close();
         notify("Propiedad enviada a revisión.");
@@ -76,13 +76,7 @@ function PropertyDetails({ property }: { property: AgentProperty }) {
 
   return (
     <>
-      <header className="agent-heading">
-        <div>
-          <StatusBadge status={current.status} />
-          <h1>{current.title}</h1>
-          <p>{current.category.name} · {current.zone}, {current.city}</p>
-        </div>
-      </header>
+      <PropertyRecordHeading property={current} />
       {editable(current.status) && (
         <div className="agent-actions">
           <Link className="button outline" href={`${agentPath}/${current.id}/editar`}>
@@ -100,38 +94,7 @@ function PropertyDetails({ property }: { property: AgentProperty }) {
           <p>{lastReturn.observations}</p>
         </section>
       )}
-      <div className="agent-detail-grid">
-        <section className="agent-panel">
-          <PropertyPhoto source={current.imageUrl} title={current.title} />
-          <h2>Descripción</h2>
-          <p className="agent-description">{current.description}</p>
-        </section>
-        <section className="agent-panel">
-          <h2>Precios guardados</h2>
-          <dl className="agent-facts">
-            <div><dt>Precio en USD</dt><dd>USD {formatAmount.format(Number(current.priceUsd))}</dd></div>
-            <div><dt>Precio en BOB</dt><dd>BOB {formatAmount.format(Number(current.priceBob))}</dd></div>
-            <div><dt>Última actualización</dt><dd>{formatDate.format(new Date(current.updatedAt))}</dd></div>
-            {current.publishedAt && <div><dt>Publicación</dt><dd>{formatDate.format(new Date(current.publishedAt))}</dd></div>}
-          </dl>
-        </section>
-      </div>
-      <section className="agent-panel agent-history">
-        <h2>Historial de estados</h2>
-        {current.reviews.length ? (
-          <ol className="agent-timeline">
-            {current.reviews.map((review) => (
-              <li key={review.id}>
-                <p>{review.previousStatus ? `${statusLabels[review.previousStatus]} → ` : ""}<strong>{statusLabels[review.newStatus]}</strong></p>
-                <p className="agent-event-meta">
-                  <time dateTime={review.createdAt}>{formatDate.format(new Date(review.createdAt))}</time> · {review.actor.name} ({review.actor.role === "SUPERVISOR" ? "Supervisor" : "Agente"})
-                </p>
-                {review.observations && <p className="agent-description">{review.observations}</p>}
-              </li>
-            ))}
-          </ol>
-        ) : <p>Aún no hay cambios registrados.</p>}
-      </section>
+      <PropertyRecord property={current} />
       <dialog ref={dialog} className="agent-dialog" aria-labelledby="confirmation-title" onCancel={(event) => { if (busy) event.preventDefault(); }}>
         <form onSubmit={confirm}>
           <h2 id="confirmation-title">{deleteAction ? "¿Eliminar este borrador?" : current.status === "RETURNED" ? "¿Reenviar a revisión?" : "¿Enviar a revisión?"}</h2>
