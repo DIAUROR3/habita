@@ -54,19 +54,19 @@ test("permite únicamente las transiciones y los tiempos definidos", () => {
 
 test("acota solicitudes JSON aunque lleguen sin Content-Length", async () => {
   const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encoder.encode('{"message":"'));
-      controller.enqueue(encoder.encode("a".repeat(8192)));
-      controller.enqueue(encoder.encode('"}'));
-      controller.close();
-    },
-  });
-  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body, duplex: "half" };
-  await assert.rejects(
-    readJson(new Request("http://localhost", init), z.object({ message: z.string() }), 8192),
-    { status: 413 },
-  );
+  const schema = z.object({ message: z.string() });
+  for (const maxBytes of [8192, undefined]) {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"message":"'));
+        controller.enqueue(encoder.encode("a".repeat(maxBytes ?? 64 * 1024)));
+        controller.enqueue(encoder.encode('"}'));
+        controller.close();
+      },
+    });
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body, duplex: "half" };
+    await assert.rejects(readJson(new Request("http://localhost", init), schema, maxBytes), { status: 413 });
+  }
 });
 
 test("distingue los turnos pasados, superpuestos, disponibles y fuera de plazo", () => {

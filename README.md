@@ -1,117 +1,120 @@
 # HABITA
 
-Portal inmobiliario boliviano con catálogo público, gestión de propiedades para agentes y revisión de publicaciones para supervisores.
+Portal inmobiliario boliviano que reúne un catálogo público y dos espacios privados para agentes y supervisores. El proyecto resuelve la prueba técnica Fullstack Junior de Ruizmier Group. Un agente registra un inmueble y un supervisor lo revisa antes de que aparezca en el catálogo. Los precios se presentan en dólares estadounidenses y bolivianos.
 
-## Desarrollo
+[Repositorio en GitHub](https://github.com/DIAUROR3/habita) · [Aplicación en Railway](https://habita-production-481ab0c0.up.railway.app) · [Instalación y despliegue](INSTALL.md)
 
-Usa Node.js **24.22.1** y npm **11.19.1**. Configura las variables de la sección siguiente en tu entorno local y prepara una base PostgreSQL de desarrollo.
+La actualización final de producción se verificará después de esta misión. Las evidencias de entrega corresponden a pruebas locales y a una base desechable.
 
-```sh
+## Portal y paneles
+
+- El catálogo permite buscar por título, filtrar por ciudad, categoría y operación y cambiar la moneda principal. La ficha reúne información del inmueble, contacto comercial autorizado y acceso a la solicitud de visita.
+- El agente crea, consulta, corrige y envía propiedades a revisión. Puede eliminar sus borradores y consultar el historial y las observaciones.
+- El supervisor consulta los envíos, aprueba o devuelve con observaciones y puede revisar las decisiones anteriores.
+- Como ampliaciones, HABITA incluye venta, alquiler mensual y anticrético, importes de origen en USD o BOB, características y comodidades, ubicación referencial, un perfil comercial y una agenda de visitas.
+
+[Cumplimiento de los requisitos de Ruizmier Group](docs/AUDIT.md#matriz-de-cumplimiento) · [Reglas y matriz de permisos](docs/WORKFLOWS.md#permisos)
+
+### Capturas
+
+Las capturas muestran el portal público con propiedades de demostración e imágenes ilustrativas. La captura de la ficha muestra el nombre ficticio del agente y carece de datos de contacto.
+
+![Portada de HABITA en escritorio con buscador y propiedades destacadas](docs/capturas/portada.webp)
+
+[Catálogo móvil a 390 px](docs/capturas/catalogo-movil.webp) · [Ficha en tableta a 820 px](docs/capturas/ficha-tableta.webp)
+
+## Tecnología
+
+| Tecnología | Versión | Uso |
+| --- | --- | --- |
+| Node.js y npm | 24.22.1 y 11.19.1 | Entorno fijado y dependencias reproducibles mediante el lockfile. |
+| Next.js App Router y React | 16.5.1 y 19.3.1 | Renderizado en servidor y Route Handlers en una sola aplicación. React gestiona formularios y estados interactivos. |
+| TypeScript y Zod | 5.9.3 y 4.6.7 | Tipos estrictos y esquemas de entrada compartidos entre interfaz y servidor. |
+| PostgreSQL y Prisma | PostgreSQL 17 y Prisma 7.10.1 | Relaciones, transacciones, restricciones SQL y acceso tipado con el adaptador PostgreSQL. |
+| Tailwind CSS y ESLint | 4.3.3 y 9.39.5 | Preflight de estilos junto con CSS propio y comprobación estática. |
+
+Las versiones de dependencias corresponden a `package-lock.json`. PostgreSQL 17 corresponde a la imagen local `postgres:17-alpine`.
+
+## Arquitectura y datos
+
+`src/app` contiene páginas públicas, paneles y Route Handlers. `src/features` reúne formularios, esquemas y políticas compartidas. `src/server` contiene autorización, servicios y acceso a PostgreSQL. `prisma` define esquema, migraciones y seed. Los datos incluyen usuarios, categorías, propiedades, historial de revisión, comodidades, su relación con propiedades y visitas.
+
+El flujo de revisión es **Borrador → En revisión → Aprobada**. Una devolución requiere observaciones y permite corregir y reenviar. El servidor asigna la fecha al aprobar y registra la transición con su responsable. El portal consulta publicaciones aprobadas, fechadas y vigentes en el catálogo.
+
+El servidor consulta la URL configurada para el tipo de cambio, valida la respuesta y la vigencia en Bolivia. Usa `Decimal` para conservar moneda y monto originales, tipo de cambio histórico y equivalencias. Redondea los importes a dos decimales y almacena la tasa con seis. El tipo de cambio del seed está identificado como ilustrativo. Las bandas de precio son políticas comerciales configurables de HABITA.
+
+[Arquitectura y secuencias](docs/ARCHITECTURE.md) · [Modelo y restricciones de datos](docs/DATABASE.md) · [Contrato HTTP](docs/API.md)
+
+## Seguridad y visitas
+
+El servidor verifica JWT firmados y cookies HttpOnly, Secure en producción y SameSite=Lax. El plazo de inactividad es de 15 minutos y el máximo absoluto es de 8 horas. Las mutaciones validan el origen y, cuando corresponde, la sesión, el rol y la pertenencia. Los esquemas estrictos restringen los campos editables. Las consultas públicas seleccionan campos explícitos y excluyen correos internos, hashes y datos de visitantes. La aplicación configura CSP, HSTS en producción y cabeceras contra incrustación y detección de tipos.
+
+Las visitas se solicitan sin cuenta y con consentimiento. Se coordinan en hora de La Paz y se almacenan en UTC. Los índices parciales controlan duplicados y un bloqueo por agente serializa confirmaciones y solicitudes que compiten por un turno. La disponibilidad pública comunica únicamente horarios y estados. El agente confirma y contacta manualmente.
+
+[Hallazgos, limitaciones y evidencias](docs/AUDIT.md)
+
+## Inicio rápido y cuentas de demostración
+
+Con Node.js, npm y Docker Compose listos, sigue [INSTALL.md](INSTALL.md) para configurar variables con valores propios. Después ejecuta:
+
+```bash
 npm ci
+docker compose up -d postgres
 npm run db:generate
-npm run db:migrate
+npm run db:deploy
+ALLOW_DEMO_SEED=true npm run db:seed
 npm run dev
 ```
 
-El portal local se abre en `http://localhost:3001`. La base de evaluación puede poblarse manualmente con `ALLOW_DEMO_SEED=true npm run db:seed`. Ejecuta ese comando únicamente contra una base desechable de evaluación. El seed incluye credenciales demo deliberadamente conocidas.
+Abre [localhost:3001](http://localhost:3001). El seed crea estas cuentas públicas de evaluación:
 
-## Compilación y arranque
+| Rol | Correo | Contraseña de demostración |
+| --- | --- | --- |
+| Agente | `agente@habita.demo` | `HabitaDemo2026!` |
+| Agente secundario | `agente2@habita.demo` | `HabitaDemo2026!` |
+| Supervisor | `supervisor@habita.demo` | `HabitaDemo2026!` |
 
-```sh
-npm ci
-npm run db:generate
-npm run typecheck
-npm run lint
-npm audit
-npm run build
-npm start
+Usa las cuentas de demostración solo con datos ficticios. El seed exige autorización explícita mediante `ALLOW_DEMO_SEED=true`.
+
+## Verificación
+
+La [auditoría de entrega](docs/AUDIT.md#verificación-reproducible) registra los resultados y el alcance de los controles. Las pruebas unitarias cubren sesión, validación, conversión, características y citas. La comprobación SQL y HTTP se realiza sobre una base desechable. En la misión 7.5 se revisaron pantallas a 1440, 820 y 390 px con Playwright MCP, incluyendo navegación por teclado y el flujo de solicitud y confirmación de visitas.
+
+## Uso de inteligencia artificial
+
+- **ChatGPT** sirvió de apoyo para planificar las misiones, discutir arquitectura, revisar decisiones y resolver errores.
+- **Codex CLI** inspeccionó el repositorio, implementó cambios, ejecutó verificaciones y preparó documentación. `AGENTS.md` y la skill [habita-frontend](.agents/skills/habita-frontend/SKILL.md) fijaron la identidad, la arquitectura y las restricciones del proyecto.
+- En la misión de diseño se consultaron `design-taste-frontend`, `frontend-design`, `vercel-react-best-practices` y `web-design-guidelines`. Playwright MCP sirvió para revisar rutas, pantallas y flujos de usuario. Las skills de Prisma estaban disponibles en el entorno. Esta auditoría consultó el esquema, las migraciones, los servicios y la CLI directamente y no atribuye trabajo a skills cuya utilización efectiva no consta.
+- El desarrollo fue incremental, por misiones. El desarrollador definió restricciones, revisó resultados y supervisó decisiones técnicas. Durante la recuperación de la misión 7.4 reportó sus propias verificaciones manuales de compilación, migración y agenda. Codex ejecutó comprobaciones unitarias, SQL y de navegador en sus sesiones de verificación.
+
+Para reproducir el entorno de asistencia, abre el repositorio con Codex CLI, conserva `AGENTS.md` y la skill versionada en sus rutas y habilita Playwright MCP en la configuración local del agente si vas a probar la interfaz. Las skills externas pueden instalarse en el entorno del agente cuando se necesiten. La configuración del asistente, ChatGPT y Playwright MCP son opcionales para ejecutar HABITA.
+
+Ejemplo de configuración opcional con la versión de Playwright MCP utilizada en la auditoría. Requiere un navegador compatible disponible en el entorno del agente. [Configuración MCP de Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) · [Playwright MCP](https://github.com/microsoft/playwright-mcp)
+
+```bash
+codex mcp add playwright -- npx -y @playwright/mcp@0.0.86 --headless
+codex mcp list
 ```
 
-El build genera el cliente Prisma mediante `prebuild`. La generación manual permite ejecutar TypeScript antes del build. El cliente permanece fuera de Git. La generación no se conecta a PostgreSQL y el build no ejecuta migraciones ni el seed. Next.js importa módulos que inicializan Prisma al compilar. Para una compilación aislada, se puede usar `DATABASE_URL=postgresql://127.0.0.1:1/habita npm run build`. El arranque operativo requiere la conexión PostgreSQL real.
+## Limitaciones y mejoras futuras
 
-El build usa Webpack. Durante la auditoría, Turbopack falló con `EPERM` al abrir el puerto interno de su proceso de CSS. Webpack completó el mismo build con el cliente generado. Los estilos usan CSS propio y el reset Preflight de Tailwind, que Webpack puede importar directamente. `npm start` escucha en `0.0.0.0` y respeta `PORT`.
+- Los límites de solicitudes viven en memoria por instancia. Un despliegue con varias réplicas necesita un control compartido.
+- Cerrar sesión retira la cookie. La revocación inmediata de una copia del JWT requeriría un registro de sesiones o un mecanismo de revocación.
+- La creación y los cambios que necesitan un precio nuevo dependen del proveedor de tipo de cambio. Las propiedades publicadas conservan sus importes históricos.
+- Las fotos remotas dependen de su origen. Las visitas requieren coordinación manual y una política operativa de retención de datos antes de manejar datos personales reales.
+- Una CSP con nonces y alertas operativas continuas son mejoras para una siguiente fase. La CSP actual admite scripts de arranque en línea.
 
-## Railway
+## Créditos fotográficos
 
-El [Dockerfile](Dockerfile) fija la versión de Node, instala con `npm ci` y conserva Prisma CLI en la imagen para el paso previo al despliegue. [La plantilla de Railway IaC](.railway/railway.ts) configura el servicio `habita`. Revisa ese nombre y el plan en el proyecto Railway correspondiente antes de aplicar la configuración. También puedes configurar los mismos valores desde el panel.
-
-| Paso | Configuración |
-| --- | --- |
-| Build | Dockerfile en la raíz |
-| Pre-deploy | `npm run db:deploy` |
-| Start | `npm start` |
-| Healthcheck | `GET /api/categories` |
-
-Configura las variables externamente en Railway.
-
-| Variable | Uso |
-| --- | --- |
-| `DATABASE_URL` | Conexión a una base PostgreSQL nueva e independiente |
-| `JWT_SECRET` | Secreto aleatorio de al menos 32 caracteres |
-| `APP_URL` | Origen HTTPS definitivo. Debe coincidir con el origen del navegador para las operaciones de escritura |
-| `EXCHANGE_RATE_API_URL` | Endpoint HTTPS del proveedor de cotización compatible con el esquema existente |
-| `PORT` | Puerto inyectado por Railway |
-
-Usa migraciones para preparar la base de producción. Mantén `ALLOW_DEMO_SEED` sin habilitar en producción y provisiona las cuentas de producción por separado. No importes la base local, las cuentas demo ni las propiedades temporales con títulos como «Prueba M3…», «Prueba M4…» y «Casa de prueba HABITA actualizada». Algunas pruebas locales finalizaron con publicaciones aprobadas.
-
-## Límites operativos
-
-- La CSP conserva scripts inline de Next.js y estilos inline necesarios para la hidratación y la maquetación actual. En producción excluye `unsafe-eval`, restringe scripts y conexiones al propio origen y bloquea marcos, objetos y cambios de URI base. Una política que elimine scripts inline requiere nonces por solicitud y renderizado dinámico de las páginas afectadas.
-- Las imágenes externas HTTPS se cargan en el navegador sin proxy de HABITA y sin enviar el referente de la página. El host externo puede conocer la dirección IP del visitante y cambiar, retirar o servir una imagen pesada.
-- El límite de intentos de acceso vive en memoria por proceso. Se reinicia al reiniciar el servicio y cada réplica aplica su propio contador.
-- El cierre de sesión borra la cookie y se comunica a las demás pestañas del navegador. Los JWT tienen vencimiento de 15 minutos desde la última actividad renovada y un máximo absoluto de 8 horas desde el inicio. Un JWT copiado previamente puede utilizarse hasta su vencimiento y renovarse dentro del límite absoluto, ya que no hay revocación centralizada.
-- Crear o cambiar el precio de una propiedad requiere una cotización vigente del único proveedor configurado.
-
-
-## Validaciones comerciales
-
-HABITA mantiene rangos de demostración configurables en `src/features/properties/commercial-policy.ts`. Son políticas comerciales de la aplicación, sin carácter legal ni de referencia oficial de mercado.
-
-| Operación | Mínimo USD | Máximo USD |
-| --- | --- | --- |
-| Venta | 1.000 | 50.000.000 |
-| Alquiler mensual | 20 | 100.000 |
-| Anticrético | 500 | 5.000.000 |
-
-El rango depende de la operación y se aplica al equivalente USD sin redondear. Los registros anteriores se conservan como ventas en USD con el monto, los precios y la tasa histórica intactos. Las ediciones parciales validan los campos enviados. Las reglas de texto normalizan espacios y conservan los saltos de línea de la descripción.
-
-En los paneles, la renovación activa se inicia con clics o teclas del usuario y se limita a una solicitud cada diez segundos por pestaña. Durante el último minuto de inactividad solo el botón de continuación renueva la sesión. Consultar el estado de sesión y cargar datos en segundo plano no extiende el vencimiento.
-
-Para ejecutar las pruebas de validación y del JWT usa `node --conditions=react-server --import tsx --test tests/*.test.ts`.
-
-
-### Moneda y cotización
-
-El formulario admite USD o BOB como moneda de origen. Al guardar se conserva exactamente el importe original a centavos y se calcula la otra moneda en el servidor con Decimal y redondeo a dos decimales, mitad hacia arriba. PostgreSQL comprueba las dos direcciones de conversión. La equivalencia del formulario es orientativa y al alternar moneda utiliza la tasa vigente. Las ediciones sin cambios de monto ni moneda conservan la tasa histórica. Una operación distinta se valida con esa misma tasa si el precio permanece igual.
-
-El seed incluye ventas, alquileres mensuales y anticréticos. Su tasa se identifica como ilustrativa en la ficha y nunca se utiliza como cotización vigente. La moneda principal de visualización es una preferencia del navegador y ambos importes se mantienen visibles.
-
-
-### Características y contacto
-
-Las fichas pueden registrar superficie, distribución, dirección referencial y coordenadas. Si hay coordenadas, la ficha usa ese punto para abrir Maps. En los demás casos, el enlace busca ciudad y zona y muestra que la ubicación es aproximada. La dirección referencial y las coordenadas guardadas son públicas al aprobarse el inmueble.
-
-El catálogo de servicios se instala con la migración. Los servicios seleccionados representan declaraciones del agente. Una lista vacía indica falta de información. El seed enriquece las propiedades demo al crearlas, sin sobrescribir fichas existentes. Los ejemplos no incluyen teléfonos ni coordenadas exactas.
-
-Cada agente puede publicar o retirar su teléfono desde **Mi perfil**. El campo valida el formato del número y no verifica su titularidad ni si tiene una cuenta de WhatsApp.
-
-### Solicitudes de visita
-
-La ficha pública recibe solicitudes sin cuenta para propiedades aprobadas. Los turnos duran 30 minutos en `America/La_Paz`, desde las 09:00 hasta las 18:00, con un máximo de 30 días de anticipación. La configuración está en `src/features/appointments/appointment-policy.ts`. La base registra el instante UTC y la fecha de consentimiento. La confirmación pública reconoce la recepción y el agente debe confirmar la visita; el sistema no envía notificaciones.
-
-Los datos de contacto están disponibles en **Mis visitas** solo para el agente propietario. La búsqueda usa el título de la propiedad para mantener el contacto del visitante fuera de las URLs. La respuesta pública no contiene identificadores de citas ni datos del visitante. Los índices parciales impiden duplicados pendientes o confirmados de la misma propiedad y turno por correo o teléfono normalizados. La respuesta de recepción es idéntica al repetir una solicitud. La disponibilidad pública devuelve exclusivamente turnos y estados. Las solicitudes y las transiciones toman el mismo bloqueo de la fila del agente; por eso una confirmación bloquea sus demás propiedades y una cancelación libera el turno futuro. Varias solicitudes pueden permanecer pendientes para el mismo turno. Una visita se puede marcar como realizada al terminar su turno.
-
-La recepción pública limita el cuerpo a 8 KiB y emplea un campo señuelo y límites en memoria por instancia, propiedad y contacto. Los límites por instancia se reinician al reiniciar el proceso. Las llamadas y WhatsApp se inician manualmente. El seed no registra visitantes.
-
-### Fotografías ilustrativas
-
-La portada y las fichas de demostración identifican las fotos ilustrativas. Las fichas solo reciben una ilustración si pertenecen al conjunto de demostración, conservan la tasa marcada como ilustrativa y carecen de una URL de imagen. La asociación se realiza al presentar la página y no modifica el seed ni los registros de propiedades. Los archivos se sirven localmente, con recorte adaptable y optimización para la web.
+La portada y las fichas de demostración identifican sus fotos ilustrativas. Cada ficha usa una ilustración local únicamente si pertenece al conjunto de demostración, conserva la tasa marcada como ilustrativa y carece de URL. Se aplican recorte adaptable y optimización web.
 
 | Uso | Fotografía y autoría | Licencia |
 | --- | --- | --- |
 | Portada | [Modern-home-dusk, vcmxnajg1](https://commons.wikimedia.org/wiki/File:Modern-home-dusk_(Creative_Commons).jpg) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Casa | [Living room, Jarosław Ceborski](https://commons.wikimedia.org/wiki/File:Living_room_(Unsplash).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Departamento | [Apartment, Scott Webb](https://commons.wikimedia.org/wiki/File:Apartment-1851201_960_720.jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Terreno | [Vacant lot, Eric Fischer](https://commons.wikimedia.org/wiki/File:Vacant_lot_(18609809275).jpg) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | Oficina | [Gray office building facade, Echo Grid](https://commons.wikimedia.org/wiki/File:Gray_office_building_facade_(Unsplash).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Local comercial | [Aetherius House, Hjamesberglen](https://commons.wikimedia.org/wiki/File:Aetherius_House,_shopfront.jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| Casa | [Living room, Jarosław Ceborski](https://commons.wikimedia.org/wiki/File:Living_room_(Unsplash).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+**Autor** · Caleb Josue Bustos Arispe

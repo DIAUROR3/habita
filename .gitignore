@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Configuración de enlace local de Railway
+/.railway/*
+!/.railway/railway.ts
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

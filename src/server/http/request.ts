@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 import { AppError } from "./errors";
 
+const DEFAULT_JSON_LIMIT_BYTES = 64 * 1024;
+
 export function validateInput<T>(
   schema: z.ZodType<T>,
   input: unknown,
@@ -29,7 +31,7 @@ export function validateInput<T>(
 export async function readJson<T>(
   request: Request,
   schema: z.ZodType<T>,
-  maxBytes?: number,
+  maxBytes = DEFAULT_JSON_LIMIT_BYTES,
 ): Promise<T> {
   const contentType =
     request.headers.get("content-type") ?? "";
@@ -48,7 +50,7 @@ export async function readJson<T>(
   let body: unknown;
 
   try {
-    body = maxBytes === undefined ? await request.json() : await readBoundedJson(request, maxBytes);
+    body = await readBoundedJson(request, maxBytes);
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(

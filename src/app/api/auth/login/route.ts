@@ -10,6 +10,7 @@ import {
 } from "@/server/auth/session";
 
 import { assertTrustedOrigin } from "@/server/security/origin";
+import { readJson } from "@/server/http/request";
 
 import {
   checkLoginRateLimit,
@@ -27,45 +28,20 @@ export async function POST(request: Request) {
   try {
     assertTrustedOrigin(request);
 
-    const contentType =
-      request.headers.get("content-type") ?? "";
-
-    if (
-      contentType.split(";")[0].trim().toLowerCase() !==
-      "application/json"
-    ) {
-      throw new AppError(
-        415,
-        "UNSUPPORTED_MEDIA_TYPE",
-        "Se requiere contenido JSON",
-      );
-    }
-
-    const body = await request.json().catch(() => {
-      throw new AppError(
-        400,
-        "INVALID_JSON",
-        "El contenido JSON no es válido",
-      );
+    const input = await readJson(request, loginSchema, 4096).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === "VALIDATION_ERROR") {
+        throw new AppError(422, "VALIDATION_ERROR", "Revisa el correo electrónico y la contraseña");
+      }
+      throw error;
     });
 
-    const result = loginSchema.safeParse(body);
+    checkLoginRateLimit(input.email);
 
-    if (!result.success) {
-      throw new AppError(
-        422,
-        "VALIDATION_ERROR",
-        "Revisa el correo electrónico y la contraseña",
-      );
-    }
-
-    checkLoginRateLimit(result.data.email);
-
-    const user = await authenticateUser(result.data);
+    const user = await authenticateUser(input);
 
     const { token, session } = await createSessionToken(user.id);
 
-    clearLoginRateLimit(result.data.email);
+    clearLoginRateLimit(input.email);
 
     const response = NextResponse.json(
       {
