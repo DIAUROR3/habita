@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { commercialPriceLimits, commercialPriceMessage } from "./commercial-policy";
 import { OperationType, PropertyCurrency } from "./operation";
+import { amenityIdsSchema, propertyExtraFields, validateCoordinates } from "./property-extras.schema";
 import { propertyTextSchema } from "./property-text";
 
 const imageUrlSchema = z
@@ -38,6 +39,8 @@ const propertyFields = z.strictObject({
   originalAmount: originalAmountSchema.optional(),
   // Entrada compatible para clientes que registraban directamente un importe en USD.
   priceUsd: originalAmountSchema.optional(),
+  ...propertyExtraFields,
+  amenityIds: amenityIdsSchema,
 });
 
 type PriceFields = Pick<z.infer<typeof propertyFields>, "originalCurrency" | "originalAmount" | "priceUsd">;
@@ -57,6 +60,7 @@ function validatePriceFields(value: PriceFields, context: z.RefinementCtx, requi
 
 export const createPropertySchema = propertyFields.superRefine((value, context) => {
   validatePriceFields(value, context, true);
+  validateCoordinates(value, context);
   const usd = value.priceUsd ?? (value.originalCurrency === "USD" ? value.originalAmount : undefined);
   const operation = value.operationType ?? "SALE";
   if (usd !== undefined && !commercialPriceSchema(operation).safeParse(usd).success) {
@@ -66,7 +70,10 @@ export const createPropertySchema = propertyFields.superRefine((value, context) 
 
 export const updatePropertySchema = propertyFields.partial()
   .refine((value) => Object.keys(value).length > 0, "Debes proporcionar al menos un campo")
-  .superRefine((value, context) => validatePriceFields(value, context, false));
+  .superRefine((value, context) => {
+    validatePriceFields(value, context, false);
+    validateCoordinates(value, context);
+  });
 
 export const propertyIdSchema = z.uuid();
 

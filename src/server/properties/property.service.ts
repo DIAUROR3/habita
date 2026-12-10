@@ -16,6 +16,7 @@ import {
 import {
   privatePropertySelect,
   publicPropertySelect,
+  publicPropertyDetailSelect,
 } from "./property.select";
 
 import type {
@@ -86,6 +87,18 @@ async function priceProperty(operation: OperationType, amount: Prisma.Decimal, c
     exchangeRateAt: exchange.fetchedAt,
     exchangeRateIsIllustrative: false,
   };
+}
+
+async function validateAmenities(tx: Prisma.TransactionClient, ids: string[]) {
+  if (ids.length === 0) return;
+  const count = await tx.amenity.count({ where: { id: { in: ids } } });
+  if (count !== ids.length) {
+    throw new AppError(422, "INVALID_AMENITIES", "Uno o más servicios seleccionados no existen");
+  }
+}
+
+function extrasData({ surfaceM2, bedrooms, bathrooms, parkingSpaces, referenceAddress, latitude, longitude }: CreatePropertyInput | UpdatePropertyInput) {
+  return { surfaceM2, bedrooms, bathrooms, parkingSpaces, referenceAddress, latitude, longitude };
 }
 
 function getPrivateScope(
@@ -200,6 +213,8 @@ export async function createProperty(
   const prices = await priceProperty(operationType, new Prisma.Decimal(originalAmount), input.originalCurrency ?? "USD");
 
   return prisma.$transaction(async (tx) => {
+    const amenityIds = input.amenityIds ?? [];
+    await validateAmenities(tx, amenityIds);
     const property = await tx.property.create({
       data: {
         title: input.title,
@@ -213,6 +228,8 @@ export async function createProperty(
 
         operationType,
         ...prices,
+        ...extrasData(input),
+        amenities: { create: amenityIds.map((amenityId) => ({ amenityId })) },
 
         status: "DRAFT",
       },
@@ -338,6 +355,8 @@ export async function updateProperty(
   }
 
   const data: Prisma.PropertyUncheckedUpdateInput = {
+    updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)),
+    ...extrasData(input),
     ...(input.title !== undefined
       ? { title: input.title }
       : {}),
@@ -393,6 +412,16 @@ export async function updateProperty(
 
     if (result.count !== 1) {
       throw propertyConflict();
+    }
+
+    if (input.amenityIds !== undefined) {
+      await validateAmenities(tx, input.amenityIds);
+      await tx.propertyAmenity.deleteMany({ where: { propertyId } });
+      if (input.amenityIds.length) {
+        await tx.propertyAmenity.createMany({
+          data: input.amenityIds.map((amenityId) => ({ propertyId, amenityId })),
+        });
+      }
     }
 
     return tx.property.findUniqueOrThrow({
@@ -525,7 +554,7 @@ export async function getPublicProperty(
       id: propertyId,
       ...publishedPropertyScope,
     },
-    select: publicPropertySelect,
+    select: publicPropertyDetailSelect,
   });
 
   if (!property) {

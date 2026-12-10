@@ -192,6 +192,20 @@ const properties: {
   },
 ];
 
+const demoFeatures: Record<string, {
+  surfaceM2: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  parkingSpaces?: number;
+  amenitySlugs: string[];
+}> = {
+  "departamento": { surfaceM2: "96.50", bedrooms: 2, bathrooms: 2, parkingSpaces: 1, amenitySlugs: ["agua-potable", "gas-domiciliario", "ascensor", "lavanderia"] },
+  "casa": { surfaceM2: "210", bedrooms: 3, bathrooms: 2, parkingSpaces: 2, amenitySlugs: ["energia-electrica", "agua-potable", "areas-verdes", "permite-mascotas"] },
+  "terreno": { surfaceM2: "480", amenitySlugs: ["energia-electrica", "agua-potable"] },
+  "oficina": { surfaceM2: "73.20", bathrooms: 1, parkingSpaces: 1, amenitySlugs: ["internet", "seguridad", "ascensor"] },
+  "local-comercial": { surfaceM2: "52", bathrooms: 1, amenitySlugs: ["energia-electrica", "agua-potable", "alcantarillado"] },
+};
+
 async function main() {
   console.log("Starting HABITA demo seed...");
 
@@ -231,6 +245,9 @@ async function main() {
         },
       });
 
+      const amenities = await tx.amenity.findMany({ select: { id: true, slug: true } });
+      const amenityIds = new Map(amenities.map(({ id, slug }) => [slug, id]));
+
       for (const item of properties) {
         const existing = await tx.property.findUnique({
           where: { id: item.id },
@@ -265,9 +282,18 @@ async function main() {
           Date.now() - 24 * 60 * 60 * 1000,
         );
 
+        const { amenitySlugs, ...features } = demoFeatures[item.category];
+        const associations = amenitySlugs.map((slug) => {
+          const amenityId = amenityIds.get(slug);
+          if (!amenityId) throw new Error(`Falta el servicio de demostración: ${slug}`);
+          return { amenityId };
+        });
+
         const property = await tx.property.create({
           data: {
             id: item.id,
+            ...features,
+            amenities: { create: associations },
             title: item.title,
             description: item.description,
             city: item.city,

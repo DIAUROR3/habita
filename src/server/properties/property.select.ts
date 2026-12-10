@@ -34,8 +34,29 @@ export const publicPropertySelect = {
   },
 } satisfies Prisma.PropertySelect;
 
+const propertyExtrasSelect = {
+  surfaceM2: true,
+  bedrooms: true,
+  bathrooms: true,
+  parkingSpaces: true,
+  referenceAddress: true,
+  latitude: true,
+  longitude: true,
+  amenities: {
+    orderBy: { amenity: { name: "asc" } },
+    select: { amenity: { select: { id: true, slug: true, name: true } } },
+  },
+} satisfies Prisma.PropertySelect;
+
+export const publicPropertyDetailSelect = {
+  ...publicPropertySelect,
+  ...propertyExtrasSelect,
+  agent: { select: { name: true, commercialPhone: true } },
+} satisfies Prisma.PropertySelect;
+
 export const privatePropertySelect = {
   ...publicPropertySelect,
+  ...propertyExtrasSelect,
 
   status: true,
   agentId: true,

@@ -1,5 +1,6 @@
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { operationLabels, operationPriceLabels } from "./operation";
+import { PropertyFeatures } from "./property-features";
 import { PropertyPrices } from "./property-prices";
 import { StatusBadge } from "./property-feedback";
 import { formatAmount, formatDate, formatRate, statusLabels, type PrivateProperty } from "./property-api";
@@ -45,6 +46,9 @@ export function PropertyRecord({ property }: { property: PrivateProperty }) {
           </dl>
         </section>
       </div>
+      <section className="agent-panel agent-history" aria-label="Características y ubicación">
+        <PropertyFeatures property={property} />
+      </section>
       <section className="agent-panel agent-history">
         <h2>Historial de estados</h2>
         {property.reviews.length ? (

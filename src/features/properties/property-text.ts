@@ -5,6 +5,7 @@ export const propertyTextLimits = {
   description: { min: 30, max: 3000, letters: 10, label: "La descripción" },
   city: { min: 2, max: 60, letters: 2, label: "La ciudad" },
   zone: { min: 2, max: 80, letters: 1, label: "La zona" },
+  referenceAddress: { min: 3, max: 200, letters: 2, label: "La dirección referencial" },
 } as const;
 
 export type PropertyTextField = keyof typeof propertyTextLimits;

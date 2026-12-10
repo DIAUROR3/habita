@@ -9,12 +9,17 @@ import { commercialPriceMessage } from "@/features/properties/commercial-policy"
 import { normalizePropertyText, propertyTextLimits, type PropertyTextField } from "@/features/properties/property-text";
 import { operationLabels, operationPriceLabels, operations, PropertyCurrency, OperationType } from "@/features/properties/operation";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
-import { agentPath, editable, formatAmount, formatRate, requestData, type PrivateProperty, type Category, type ExchangeRate } from "@/features/properties/property-api";
+import { agentPath, editable, formatAmount, formatRate, requestData, type PrivateProperty, type Amenity, type Category, type ExchangeRate } from "@/features/properties/property-api";
 import { RequestError, usePropertyNotice } from "@/features/properties/property-feedback";
+import { extraFieldNames, PropertyExtraFields } from "./property-extra-fields";
 import { usePropertyResource } from "@/features/properties/use-property-resource";
 
 function loadCategories(signal: AbortSignal) {
   return requestData<Category[]>("/api/categories", { signal });
+}
+
+function loadAmenities(signal: AbortSignal) {
+  return requestData<Amenity[]>("/api/amenities", { signal });
 }
 
 function loadRate(signal: AbortSignal) {
@@ -56,7 +61,7 @@ function EditProperty({ id }: { id: string }) {
   );
 }
 
-const fields = ["title", "description", "city", "zone", "categoryId", "imageUrl", "operationType", "originalCurrency", "originalAmount"] as const;
+const fields = ["title", "description", "city", "zone", "categoryId", "imageUrl", "operationType", "originalCurrency", "originalAmount", ...extraFieldNames, "amenityIds"] as const;
 type FieldName = typeof fields[number];
 type FieldErrors = Partial<Record<FieldName, string[]>>;
 
@@ -115,6 +120,8 @@ function safePreview(source: string) {
 
 function PropertyForm({ property }: { property?: PrivateProperty }) {
   const categories = usePropertyResource(loadCategories);
+  const amenities = usePropertyResource(loadAmenities);
+  const [categoryId, setCategoryId] = useState(property?.categoryId ?? "");
   const rate = usePropertyResource(loadRate);
   const [price, setPrice] = useState(property?.originalAmount ?? "");
   const [operation, setOperation] = useState<OperationType>(property?.operationType ?? "SALE");
@@ -134,7 +141,13 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
 
   function changedFields(values: FormData) {
     return fields.filter((name) => {
-      const initial = property?.[name] ?? (name === "operationType" ? "SALE" : name === "originalCurrency" ? "USD" : "");
+      if (name === "amenityIds") {
+        if (!amenities.data) return false;
+        const previous = property?.amenities.map(({ amenity }) => amenity.id) ?? [];
+        const selected = values.getAll(name);
+        return previous.length !== selected.length || previous.some((id) => !selected.includes(id));
+      }
+      const initial = property?.[name]?.toString() ?? (name === "operationType" ? "SALE" : name === "originalCurrency" ? "USD" : "");
       return (values.get(name) ?? initial) !== initial;
     });
   }
@@ -164,12 +177,20 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
       submittedFields.add("originalAmount");
       submittedFields.add("originalCurrency");
     }
+    if (submittedFields.has("latitude") || submittedFields.has("longitude")) {
+      submittedFields.add("latitude");
+      submittedFields.add("longitude");
+    }
+    if (!amenities.data) submittedFields.delete("amenityIds");
     if (!submittedFields.size) {
       setNoChanges(true);
       return;
     }
 
-    const values = Object.fromEntries([...submittedFields].map((name) => [name, formData.get(name)]));
+    const values = Object.fromEntries([...submittedFields].map((name) => [name, name === "amenityIds" ? formData.getAll(name) : formData.get(name)]));
+    for (const name of extraFieldNames) {
+      if (typeof values[name] === "string" && !values[name].trim()) values[name] = null;
+    }
     if ("imageUrl" in values) values.imageUrl = String(values.imageUrl ?? "").trim() || null;
     const schema = property ? updatePropertySchema : createPropertySchema;
     const parsed = schema.safeParse(values);
@@ -236,22 +257,28 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
   return (
     <form className="agent-editor" method="post" onChange={trackChanges} onSubmit={save} noValidate aria-busy={saving}>
       <fieldset disabled={saving} className="agent-editor-fields">
-        <div className="agent-panel editor-main">
-          <h2>Datos de la propiedad</h2>
-          <PropertyTextInput name="title" label="Título" initial={property?.title} error={errors.title?.[0]} />
-          <PropertyTextInput name="description" label="Descripción" initial={property?.description} error={errors.description?.[0]} />
-          <div className="editor-location">
-            <PropertyTextInput name="city" label="Ciudad" initial={property?.city} error={errors.city?.[0]} />
-            <PropertyTextInput name="zone" label="Zona" initial={property?.zone} error={errors.zone?.[0]} />
+        <div className="editor-side">
+          <div className="agent-panel editor-main">
+            <h2>Datos de la propiedad</h2>
+            <PropertyTextInput name="title" label="Título" initial={property?.title} error={errors.title?.[0]} />
+            <PropertyTextInput name="description" label="Descripción" initial={property?.description} error={errors.description?.[0]} />
+            <div className="editor-location">
+              <PropertyTextInput name="city" label="Ciudad" initial={property?.city} error={errors.city?.[0]} />
+              <PropertyTextInput name="zone" label="Zona" initial={property?.zone} error={errors.zone?.[0]} />
+            </div>
+            <Field name="categoryId" label="Categoría" error={errors.categoryId?.[0]}>
+              {categories.data ? (
+                <select {...attrs("categoryId")} required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                  <option value="">{categories.data.length ? "Selecciona una categoría" : "No hay categorías disponibles"}</option>
+                  {categories.data.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              ) : categories.pending ? <p role="status">Cargando categorías…</p> : <RequestError error={categories.error} retry={categories.retry} />}
+            </Field>
           </div>
-          <Field name="categoryId" label="Categoría" error={errors.categoryId?.[0]}>
-            {categories.data ? (
-              <select {...attrs("categoryId")} required defaultValue={property?.categoryId ?? ""}>
-                <option value="">{categories.data.length ? "Selecciona una categoría" : "No hay categorías disponibles"}</option>
-                {categories.data.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            ) : categories.pending ? <p role="status">Cargando categorías…</p> : <RequestError error={categories.error} retry={categories.retry} />}
-          </Field>
+          <PropertyExtraFields property={property}
+            land={categories.data?.find((category) => category.id === categoryId)?.slug === "terreno"}
+            errors={errors} amenities={amenities.data}
+            fallback={amenities.pending ? <p role="status">Cargando servicios…</p> : <RequestError error={amenities.error} retry={amenities.retry} />} />
         </div>
         <div className="editor-side">
           <section className="agent-panel editor-main">

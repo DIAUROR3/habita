@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowLeft, MapPin } from "lucide-react";
+import { ArrowLeft, MapPin, MessageCircle, Phone } from "lucide-react";
 import { propertyIdSchema } from "@/features/properties/property.schema";
 import { CurrencyPreference, PropertyPrices } from "@/features/properties/property-prices";
 import { operationLabels, operationPriceLabels } from "@/features/properties/operation";
+import { commercialContactLinks } from "@/features/auth/commercial-profile";
+import { PropertyFeatures } from "@/features/properties/property-features";
+import { ShareProperty } from "@/features/public-portal/share-property";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { AppError } from "@/server/http/errors";
 import { getPublicProperty } from "@/server/properties/property.service";
@@ -38,6 +41,8 @@ const publicationDate = new Intl.DateTimeFormat("es-BO", {
 export default async function PropertyPage({ params }: PageProps<"/propiedades/[id]">) {
   const { id } = await params;
   const property = await getProperty(id);
+  const phone = property.agent.commercialPhone;
+  const contact = phone ? commercialContactLinks(phone) : null;
 
   return (
     <article className="wrap detail">
@@ -58,17 +63,40 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
               {property.exchangeRateIsIllustrative && <dd className="agent-note">Conversión ilustrativa de demostración.</dd>}
               <dd><CurrencyPreference /></dd>
             </div>
-            <div><dt>Agente</dt><dd>{property.agent.name}</dd></div>
-            <div><dt>Ubicación</dt><dd>{property.zone}, {property.city}</dd></div>
+
             {property.publishedAt && (
               <div><dt>Fecha de publicación</dt><dd><time dateTime={property.publishedAt.toISOString()}>{publicationDate.format(property.publishedAt)}</time></dd></div>
             )}
           </dl>
+          <section className="commercial-contact">
+            <h2>Contacto comercial</h2>
+            <p>{property.agent.name}</p>
+            {contact ? (
+              <>
+                <p className="agent-note">{phone}</p>
+                <div className="contact-actions">
+                  <a className="button" href={contact.call}><Phone size={16} aria-hidden="true" /> Llamar</a>
+                  <a className="button outline" href={contact.whatsapp} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle size={16} aria-hidden="true" /> Contactar por WhatsApp
+                  </a>
+                </div>
+              </>
+            ) : <p className="agent-note">Contacto comercial no disponible.</p>}
+          </section>
+          <ShareProperty title={property.title} />
         </aside>
-        <section className="description">
-          <h2>Descripción</h2>
-          <p>{property.description}</p>
-        </section>
+        <div className="property-description-stack">
+          <section className="description">
+            <h2>Descripción</h2>
+            <p>{property.description}</p>
+          </section>
+          <PropertyFeatures property={{
+            ...property,
+            surfaceM2: property.surfaceM2?.toString() ?? null,
+            latitude: property.latitude?.toString() ?? null,
+            longitude: property.longitude?.toString() ?? null,
+          }} />
+        </div>
       </div>
     </article>
   );

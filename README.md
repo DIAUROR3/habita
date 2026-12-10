@@ -85,3 +85,12 @@ Para ejecutar las pruebas de validación y del JWT usa `node --conditions=react-
 El formulario admite USD o BOB como moneda de origen. Al guardar se conserva exactamente el importe original a centavos y se calcula la otra moneda en el servidor con Decimal y redondeo a dos decimales, mitad hacia arriba. PostgreSQL comprueba las dos direcciones de conversión. La equivalencia del formulario es orientativa y al alternar moneda utiliza la tasa vigente. Las ediciones sin cambios de monto ni moneda conservan la tasa histórica. Una operación distinta se valida con esa misma tasa si el precio permanece igual.
 
 El seed incluye ventas, alquileres mensuales y anticréticos. Su tasa se identifica como ilustrativa en la ficha y nunca se utiliza como cotización vigente. La moneda principal de visualización es una preferencia del navegador y ambos importes se mantienen visibles.
+
+
+### Características y contacto
+
+Las fichas pueden registrar superficie, distribución, dirección referencial y coordenadas. Si hay coordenadas, la ficha usa ese punto para abrir Maps. En los demás casos, el enlace busca ciudad y zona y muestra que la ubicación es aproximada. La dirección referencial y las coordenadas guardadas son públicas al aprobarse el inmueble.
+
+El catálogo de servicios se instala con la migración. Los servicios seleccionados representan declaraciones del agente. Una lista vacía indica falta de información. El seed enriquece las propiedades demo al crearlas, sin sobrescribir fichas existentes. Los ejemplos no incluyen teléfonos ni coordenadas exactas.
+
+Cada agente puede publicar o retirar su teléfono desde **Mi perfil**. El campo valida el formato del número y no verifica su titularidad ni si tiene una cuenta de WhatsApp.

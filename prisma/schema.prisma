@@ -31,13 +31,14 @@ enum PropertyCurrency {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String   @db.VarChar(120)
-  email        String   @unique @db.VarChar(254)
-  passwordHash String   @db.VarChar(255)
-  role         Role
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String   @db.VarChar(120)
+  email           String   @unique @db.VarChar(254)
+  passwordHash    String   @db.VarChar(255)
+  commercialPhone String?  @db.VarChar(16)
+  role            Role
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   properties Property[]
   reviews    ReviewHistory[]
@@ -65,9 +66,17 @@ model Property {
   city String @db.VarChar(100)
   zone String @db.VarChar(100)
 
-  operationType             OperationType    @default(SALE)
-  originalCurrency          PropertyCurrency @default(USD)
-  originalAmount            Decimal          @db.Decimal(14, 2)
+  surfaceM2        Decimal? @db.Decimal(10, 2)
+  bedrooms         Int?     @db.SmallInt
+  bathrooms        Int?     @db.SmallInt
+  parkingSpaces    Int?     @db.SmallInt
+  referenceAddress String?  @db.VarChar(200)
+  latitude         Decimal? @db.Decimal(9, 6)
+  longitude        Decimal? @db.Decimal(9, 6)
+
+  operationType              OperationType    @default(SALE)
+  originalCurrency           PropertyCurrency @default(USD)
+  originalAmount             Decimal          @db.Decimal(14, 2)
   exchangeRateIsIllustrative Boolean          @default(false)
 
   priceUsd       Decimal  @db.Decimal(14, 2)
@@ -87,7 +96,8 @@ model Property {
   agent    User     @relation(fields: [agentId], references: [id], onDelete: Restrict)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
-  reviews ReviewHistory[]
+  reviews   ReviewHistory[]
+  amenities PropertyAmenity[]
 
   @@index([agentId, status])
   @@index([status, publishedAt])
@@ -113,4 +123,26 @@ model ReviewHistory {
   @@index([propertyId, createdAt])
   @@index([actorId])
   @@map("review_history")
+}
+
+model Amenity {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique @db.VarChar(70)
+  name String @db.VarChar(100)
+
+  properties PropertyAmenity[]
+
+  @@map("amenities")
+}
+
+model PropertyAmenity {
+  propertyId String @db.Uuid
+  amenityId  String @db.Uuid
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity  Amenity  @relation(fields: [amenityId], references: [id], onDelete: Restrict)
+
+  @@id([propertyId, amenityId])
+  @@index([amenityId])
+  @@map("property_amenities")
 }

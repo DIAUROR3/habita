@@ -1,4 +1,4 @@
-import { ArrowUpRight, LayoutDashboard } from "lucide-react";
+import { ArrowUpRight, LayoutDashboard, UserRound } from "lucide-react";
 import { CurrencyPreference } from "@/features/properties/property-prices";
 import { Brand } from "@/components/brand";
 import { dashboardByRole, requireDashboardUser } from "@/features/auth/dashboard-session";
@@ -32,6 +32,11 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <DashboardLink className="dashboard-nav-link" href={dashboard.href}>
               <LayoutDashboard size={18} aria-hidden="true" /> {dashboard.title}
             </DashboardLink>
+            {user.role === "AGENT" && (
+              <DashboardLink documentNavigation className="dashboard-nav-link profile-nav-link" href="/dashboard/agente/perfil">
+                <UserRound size={18} aria-hidden="true" /> Mi perfil
+              </DashboardLink>
+            )}
           </nav>
           <CurrencyPreference />
           <LogoutButton />

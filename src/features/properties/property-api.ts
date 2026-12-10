@@ -12,6 +12,8 @@ export const statusLabels = {
 
 export const propertyStatuses = Object.keys(statusLabels) as PropertyStatus[];
 
+export type Amenity = { id: string; name: string; slug: string };
+
 export type Category = { id: string; name: string; slug: string };
 
 type Review = {
@@ -34,6 +36,14 @@ export type PrivateProperty = {
   city: string;
   zone: string;
   status: PropertyStatus;
+  surfaceM2: string | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  parkingSpaces: number | null;
+  referenceAddress: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  amenities: { amenity: Amenity }[];
   operationType: OperationType;
   originalCurrency: PropertyCurrency;
   originalAmount: string;
