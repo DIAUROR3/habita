@@ -443,20 +443,37 @@ export async function deleteProperty(
 // CATÁLOGO PÚBLICO
 // ============================================
 
+const publishedPropertyScope = {
+  status: "APPROVED",
+  deletedAt: null,
+  publishedAt: { not: null },
+} satisfies Prisma.PropertyWhereInput;
+
+export async function listPublicCities() {
+  const cities = await prisma.property.groupBy({
+    by: ["city"],
+    where: publishedPropertyScope,
+    orderBy: { city: "asc" },
+  });
+
+  const uniqueCities = new Map<string, string>();
+  for (const { city } of cities) {
+    const key = city.toLocaleLowerCase("es-BO");
+    if (!uniqueCities.has(key)) uniqueCities.set(key, city);
+  }
+  return [...uniqueCities.values()];
+}
+
 export async function listPublicProperties(
   query: PropertyQuery,
+  { titleOnly = false }: { titleOnly?: boolean } = {},
 ) {
   const where: Prisma.PropertyWhereInput = {
-    AND: [
-      {
-        status: "APPROVED",
-        deletedAt: null,
-        publishedAt: {
-          not: null,
-        },
-      },
-      getSearchFilters(query),
-    ],
+    ...publishedPropertyScope,
+    ...getSearchFilters(titleOnly ? { ...query, search: "" } : query),
+    ...(titleOnly && query.search
+      ? { title: { contains: query.search, mode: "insensitive" } }
+      : {}),
   };
 
   const [items, total] = await prisma.$transaction([
@@ -495,11 +512,7 @@ export async function getPublicProperty(
   const property = await prisma.property.findFirst({
     where: {
       id: propertyId,
-      status: "APPROVED",
-      deletedAt: null,
-      publishedAt: {
-        not: null,
-      },
+      ...publishedPropertyScope,
     },
     select: publicPropertySelect,
   });
