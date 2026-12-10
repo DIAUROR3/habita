@@ -504,10 +504,31 @@ export async function listPublicCities() {
   return [...uniqueCities.values()];
 }
 
-export async function listPublicProperties(
-  query: PropertyQuery,
-  { titleOnly = false }: { titleOnly?: boolean } = {},
-) {
+const catalogPropertySelect = {
+  ...publicPropertySelect,
+  surfaceM2: true,
+  bedrooms: true,
+  bathrooms: true,
+} satisfies Prisma.PropertySelect;
+
+export function listPublicCatalogProperties(query: PropertyQuery) {
+  return listPublishedProperties(query, catalogPropertySelect, true);
+}
+
+export function listPublicProperties(query: PropertyQuery, { titleOnly = false }: { titleOnly?: boolean } = {}) {
+  return listPublishedProperties(query, publicPropertySelect, titleOnly);
+}
+
+export function listFeaturedProperties() {
+  return prisma.property.findMany({
+    where: publishedPropertyScope,
+    select: catalogPropertySelect,
+    orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+    take: 4,
+  });
+}
+
+async function listPublishedProperties<T extends Prisma.PropertySelect>(query: PropertyQuery, select: T, titleOnly: boolean) {
   const where: Prisma.PropertyWhereInput = {
     ...publishedPropertyScope,
     ...getSearchFilters(titleOnly ? { ...query, search: "" } : query),
@@ -519,7 +540,7 @@ export async function listPublicProperties(
   const [items, total] = await prisma.$transaction([
     prisma.property.findMany({
       where,
-      select: publicPropertySelect,
+      select,
       orderBy: [
         { publishedAt: "desc" },
         { id: "desc" },

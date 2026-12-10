@@ -83,7 +83,7 @@ function ReviewDetails({ property, reload }: { property: PrivateProperty; reload
     <>
       <PropertyRecordHeading property={current} />
       {current.status === "IN_REVIEW" && (
-        <div className="agent-actions">
+        <div className="agent-actions review-actions">
           <button type="button" className="button" onClick={() => open("APPROVE")}><Check size={17} aria-hidden="true" /> Aprobar propiedad</button>
           <button type="button" className="button outline" onClick={() => open("RETURN")}><RotateCcw size={17} aria-hidden="true" /> Devolver propiedad</button>
         </div>

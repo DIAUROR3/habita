@@ -1,3 +1,4 @@
+import { demoPropertyPhoto } from "@/features/public-portal/demo-photos";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { operationLabels, operationPriceLabels } from "./operation";
 import { PropertyFeatures } from "./property-features";
@@ -22,7 +23,7 @@ export function PropertyRecord({ property }: { property: PrivateProperty }) {
     <>
       <div className="agent-detail-grid">
         <section className="agent-panel">
-          <PropertyPhoto source={property.imageUrl} title={property.title} />
+          <PropertyPhoto source={property.imageUrl} title={property.title} demo={demoPropertyPhoto(property)} />
           <h2>Descripción</h2>
           <p className="agent-description">{property.description}</p>
         </section>

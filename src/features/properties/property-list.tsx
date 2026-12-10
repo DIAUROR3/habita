@@ -18,7 +18,7 @@ function loadTotals(statuses: PropertyStatus[], signal: AbortSignal) {
   }));
 }
 
-export function PropertyIndicators({ basePath, statuses }: { basePath: string; statuses: PropertyStatus[] }) {
+export function PropertyIndicators({ basePath, statuses, active }: { basePath: string; statuses: PropertyStatus[]; active?: PropertyStatus }) {
   const load = useCallback((signal: AbortSignal) => loadTotals(statuses, signal), [statuses]);
   const { data, error, pending, retry } = usePropertyResource(load, usePropertyRevision());
   return (
@@ -29,7 +29,7 @@ export function PropertyIndicators({ basePath, statuses }: { basePath: string; s
         <ul className="agent-indicators">
           {data.map(({ status, total }) => (
             <li key={status}>
-              <Link href={`${basePath}?status=${status}`}>
+              <Link href={`${basePath}?status=${status}`} aria-current={active === status ? "true" : undefined}>
                 <span>{statusLabels[status]}</span>
                 <strong>{total}</strong>
               </Link>

@@ -7,11 +7,11 @@ import { operationLabels, operations } from "@/features/properties/operation";
 import { CurrencyPreference } from "@/features/properties/property-prices";
 import { PropertyCard } from "@/features/public-portal/property-card";
 import { listCategories } from "@/server/categories/category.service";
-import { listPublicCities, listPublicProperties } from "@/server/properties/property.service";
+import { listPublicCities, listPublicCatalogProperties } from "@/server/properties/property.service";
 
 export const metadata: Metadata = { title: "Propiedades en Bolivia" };
 
-const PAGE_SIZE = 3;
+const PAGE_SIZE = 12;
 const MAX_PAGE = 10000;
 const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 
@@ -38,7 +38,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
 
   const query = parsed.data;
   const [{ items, pagination }, categories, cities] = await Promise.all([
-    listPublicProperties(query, { titleOnly: true }),
+    listPublicCatalogProperties(query),
     listCategories(),
     listPublicCities(),
   ]);
@@ -65,12 +65,12 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
       <Form action="/propiedades" className="filters operation-filters" key={pageHref(query.page)}>
         <div className="field">
           <label htmlFor="search">Título de la propiedad</label>
-          <input id="search" name="search" type="search" defaultValue={query.search} maxLength={160} placeholder="Ej. Departamento con terraza" />
+          <input id="search" name="search" type="search" defaultValue={query.search} maxLength={160} placeholder="Ej. Departamento" />
         </div>
         <div className="field">
           <label htmlFor="city">Ciudad</label>
           <select id="city" name="city" defaultValue={selectedCity ?? ""}>
-            <option value="">Todas las ciudades</option>
+            <option value="">Cualquiera</option>
             {selectedCity && !cities.includes(selectedCity) && <option value={selectedCity}>{selectedCity}</option>}
             {cities.map((city) => <option key={city}>{city}</option>)}
           </select>
@@ -78,7 +78,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
         <div className="field">
           <label htmlFor="category">Categoría</label>
           <select id="category" name="categoryId" defaultValue={query.categoryId ?? ""}>
-            <option value="">Todas las categorías</option>
+            <option value="">Cualquiera</option>
             {query.categoryId && !categories.some(({ id }) => id === query.categoryId) &&
               <option value={query.categoryId}>Categoría no disponible</option>}
             {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
@@ -87,7 +87,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
         <div className="field">
           <label htmlFor="operation">Operación</label>
           <select id="operation" name="operationType" defaultValue={query.operationType ?? ""}>
-            <option value="">Todas las operaciones</option>
+            <option value="">Cualquiera</option>
             {operations.map((operation) => <option key={operation} value={operation}>{operationLabels[operation]}</option>)}
           </select>
         </div>

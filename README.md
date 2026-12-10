@@ -102,3 +102,16 @@ La ficha pública recibe solicitudes sin cuenta para propiedades aprobadas. Los 
 Los datos de contacto están disponibles en **Mis visitas** solo para el agente propietario. La búsqueda usa el título de la propiedad para mantener el contacto del visitante fuera de las URLs. La respuesta pública no contiene identificadores de citas ni datos del visitante. Los índices parciales impiden duplicados pendientes o confirmados de la misma propiedad y turno por correo o teléfono normalizados. La respuesta de recepción es idéntica al repetir una solicitud. La disponibilidad pública devuelve exclusivamente turnos y estados. Las solicitudes y las transiciones toman el mismo bloqueo de la fila del agente; por eso una confirmación bloquea sus demás propiedades y una cancelación libera el turno futuro. Varias solicitudes pueden permanecer pendientes para el mismo turno. Una visita se puede marcar como realizada al terminar su turno.
 
 La recepción pública limita el cuerpo a 8 KiB y emplea un campo señuelo y límites en memoria por instancia, propiedad y contacto. Los límites por instancia se reinician al reiniciar el proceso. Las llamadas y WhatsApp se inician manualmente. El seed no registra visitantes.
+
+### Fotografías ilustrativas
+
+La portada y las fichas de demostración identifican las fotos ilustrativas. Las fichas solo reciben una ilustración si pertenecen al conjunto de demostración, conservan la tasa marcada como ilustrativa y carecen de una URL de imagen. La asociación se realiza al presentar la página y no modifica el seed ni los registros de propiedades. Los archivos se sirven localmente, con recorte adaptable y optimización para la web.
+
+| Uso | Fotografía y autoría | Licencia |
+| --- | --- | --- |
+| Portada | [Modern-home-dusk, vcmxnajg1](https://commons.wikimedia.org/wiki/File:Modern-home-dusk_(Creative_Commons).jpg) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Departamento | [Apartment, Scott Webb](https://commons.wikimedia.org/wiki/File:Apartment-1851201_960_720.jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Terreno | [Vacant lot, Eric Fischer](https://commons.wikimedia.org/wiki/File:Vacant_lot_(18609809275).jpg) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Oficina | [Gray office building facade, Echo Grid](https://commons.wikimedia.org/wiki/File:Gray_office_building_facade_(Unsplash).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Local comercial | [Aetherius House, Hjamesberglen](https://commons.wikimedia.org/wiki/File:Aetherius_House,_shopfront.jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Casa | [Living room, Jarosław Ceborski](https://commons.wikimedia.org/wiki/File:Living_room_(Unsplash).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

@@ -11,6 +11,7 @@ import { operationLabels, operationPriceLabels } from "@/features/properties/ope
 import { commercialContactLinks } from "@/features/auth/commercial-profile";
 import { PropertyFeatures } from "@/features/properties/property-features";
 import { ShareProperty } from "@/features/public-portal/share-property";
+import { demoPropertyPhoto } from "@/features/public-portal/demo-photos";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { AppError } from "@/server/http/errors";
 import { getPublicProperty } from "@/server/properties/property.service";
@@ -56,7 +57,7 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
         <p className="location"><MapPin size={18} aria-hidden="true" /> {property.zone}, {property.city}</p>
       </header>
       <div className="detail-grid">
-        <PropertyPhoto source={property.imageUrl} title={property.title} priority />
+        <PropertyPhoto source={property.imageUrl} title={property.title} demo={demoPropertyPhoto(property)} priority />
         <aside className="detail-facts" aria-labelledby="facts-title">
           <h2 id="facts-title">Datos de la propiedad</h2>
           <dl>
@@ -92,20 +93,20 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
           <ShareProperty title={property.title} />
         </aside>
         <div className="property-description-stack">
-          <section className="description">
-            <h2>Descripción</h2>
-            <p>{property.description}</p>
-          </section>
           <PropertyFeatures property={{
             ...property,
             surfaceM2: property.surfaceM2?.toString() ?? null,
             latitude: property.latitude?.toString() ?? null,
             longitude: property.longitude?.toString() ?? null,
           }} />
+          <section className="description">
+            <h2>Descripción</h2>
+            <p>{property.description}</p>
+          </section>
+          <AppointmentRequestForm propertyId={property.id} firstDate={appointmentLocalDate(now)}
+            lastDate={appointmentLocalDate(appointmentDeadline(now))} />
         </div>
       </div>
-      <AppointmentRequestForm propertyId={property.id} firstDate={appointmentLocalDate(now)}
-        lastDate={appointmentLocalDate(appointmentDeadline(now))} />
     </article>
   );
 }

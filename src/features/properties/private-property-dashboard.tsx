@@ -24,7 +24,7 @@ export function PrivatePropertyDashboard({ basePath, statuses, defaultStatus, sh
 
   return (
     <>
-      <PropertyIndicators basePath={basePath} statuses={statuses} />
+      <PropertyIndicators basePath={basePath} statuses={statuses} active={query?.status} />
       <section aria-labelledby="private-list-title" className="agent-list-section">
         <h2 id="private-list-title">Listado de propiedades</h2>
         <Form className="agent-filters" action={basePath} key={`filters-${JSON.stringify(query)}`}>
@@ -35,7 +35,7 @@ export function PrivatePropertyDashboard({ basePath, statuses, defaultStatus, sh
           <div className="field">
             <label htmlFor="private-status">Estado</label>
             <select id="private-status" name="status" defaultValue={query ? query.status ?? allValue : defaultStatus ?? allValue}>
-              <option value={allValue}>Todos los estados</option>
+              <option value={allValue}>Cualquier estado</option>
               {statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
             </select>
           </div>
