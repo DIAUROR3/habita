@@ -21,10 +21,7 @@ function createPrismaClient(): PrismaClient {
 
   return new PrismaClient({
     adapter,
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["warn", "error"]
-        : ["error"],
+    // Los manejadores registran solo el tipo de error, sin parámetros de consulta.
   });
 }
 

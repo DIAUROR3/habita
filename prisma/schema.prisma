@@ -25,6 +25,19 @@ enum OperationType {
   ANTICRETICO
 }
 
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum AppointmentModality {
+  IN_PERSON
+  VIRTUAL
+}
+
 enum PropertyCurrency {
   USD
   BOB
@@ -96,8 +109,9 @@ model Property {
   agent    User     @relation(fields: [agentId], references: [id], onDelete: Restrict)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
-  reviews   ReviewHistory[]
-  amenities PropertyAmenity[]
+  reviews      ReviewHistory[]
+  amenities    PropertyAmenity[]
+  appointments Appointment[]
 
   @@index([agentId, status])
   @@index([status, publishedAt])
@@ -145,4 +159,25 @@ model PropertyAmenity {
   @@id([propertyId, amenityId])
   @@index([amenityId])
   @@map("property_amenities")
+}
+
+model Appointment {
+  id           String              @id @default(uuid()) @db.Uuid
+  propertyId   String              @db.Uuid
+  visitorName  String              @db.VarChar(120)
+  visitorPhone String              @db.VarChar(16)
+  visitorEmail String              @db.VarChar(254)
+  scheduledAt  DateTime            @db.Timestamptz(3)
+  modality     AppointmentModality
+  message      String?             @db.VarChar(500)
+  status       AppointmentStatus   @default(PENDING)
+  consentAt    DateTime            @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@index([propertyId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@map("appointments")
 }

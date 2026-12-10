@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const canonicalPhone = /^\+[1-9]\d{7,14}$/;
 
-function normalizePhone(input: string): string | null {
+export function normalizePhone(input: string): string | null {
   if (!/^[+\d .()-]+$/.test(input)) return null;
   const compact = input.replace(/[ .()-]/g, "");
   const international = /^\d{8}$/.test(compact) ? `+591${compact}`

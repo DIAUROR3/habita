@@ -1,5 +1,6 @@
-import { ArrowUpRight, LayoutDashboard, UserRound } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { CurrencyPreference } from "@/features/properties/property-prices";
+import { DashboardNavigation } from "@/features/auth/dashboard-navigation";
 import { Brand } from "@/components/brand";
 import { dashboardByRole, requireDashboardUser } from "@/features/auth/dashboard-session";
 import { DashboardLink, UnsavedNavigation } from "@/features/auth/unsaved-navigation";
@@ -28,16 +29,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <strong>{user.name}</strong>
             <span className="dashboard-email">{user.email}</span>
           </div>
-          <nav aria-label="Navegación privada">
-            <DashboardLink className="dashboard-nav-link" href={dashboard.href}>
-              <LayoutDashboard size={18} aria-hidden="true" /> {dashboard.title}
-            </DashboardLink>
-            {user.role === "AGENT" && (
-              <DashboardLink documentNavigation className="dashboard-nav-link profile-nav-link" href="/dashboard/agente/perfil">
-                <UserRound size={18} aria-hidden="true" /> Mi perfil
-              </DashboardLink>
-            )}
-          </nav>
+          <DashboardNavigation href={dashboard.href} title={dashboard.title} agent={user.role === "AGENT"} />
           <CurrencyPreference />
           <LogoutButton />
         </aside>

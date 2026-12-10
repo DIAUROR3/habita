@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowLeft, MapPin, MessageCircle, Phone } from "lucide-react";
+import { ArrowLeft, CalendarDays, MapPin, MessageCircle, Phone } from "lucide-react";
+import { AppointmentRequestForm } from "@/features/appointments/appointment-request-form";
+import { appointmentDeadline, appointmentLocalDate } from "@/features/appointments/appointment-policy";
 import { propertyIdSchema } from "@/features/properties/property.schema";
 import { CurrencyPreference, PropertyPrices } from "@/features/properties/property-prices";
 import { operationLabels, operationPriceLabels } from "@/features/properties/operation";
@@ -43,6 +45,7 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
   const property = await getProperty(id);
   const phone = property.agent.commercialPhone;
   const contact = phone ? commercialContactLinks(phone) : null;
+  const now = new Date();
 
   return (
     <article className="wrap detail">
@@ -83,6 +86,9 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
               </>
             ) : <p className="agent-note">Contacto comercial no disponible.</p>}
           </section>
+          <div className="contact-actions">
+            <a className="button" href="#solicitar-visita"><CalendarDays size={16} aria-hidden="true" /> Solicitar visita</a>
+          </div>
           <ShareProperty title={property.title} />
         </aside>
         <div className="property-description-stack">
@@ -98,6 +104,8 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
           }} />
         </div>
       </div>
+      <AppointmentRequestForm propertyId={property.id} firstDate={appointmentLocalDate(now)}
+        lastDate={appointmentLocalDate(appointmentDeadline(now))} />
     </article>
   );
 }

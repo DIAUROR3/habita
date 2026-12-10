@@ -29,6 +29,7 @@ export function validateInput<T>(
 export async function readJson<T>(
   request: Request,
   schema: z.ZodType<T>,
+  maxBytes?: number,
 ): Promise<T> {
   const contentType =
     request.headers.get("content-type") ?? "";
@@ -47,8 +48,9 @@ export async function readJson<T>(
   let body: unknown;
 
   try {
-    body = await request.json();
-  } catch {
+    body = maxBytes === undefined ? await request.json() : await readBoundedJson(request, maxBytes);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(
       400,
       "INVALID_JSON",
@@ -57,6 +59,33 @@ export async function readJson<T>(
   }
 
   return validateInput(schema, body);
+}
+
+async function readBoundedJson(request: Request, maxBytes: number): Promise<unknown> {
+  const tooLarge = () => new AppError(413, "PAYLOAD_TOO_LARGE", "La solicitud supera el tamaño permitido");
+  if (Number(request.headers.get("content-length")) > maxBytes) throw tooLarge();
+  if (!request.body) throw new SyntaxError("Cuerpo vacío");
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let text = "";
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        void reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export function readQuery<T>(

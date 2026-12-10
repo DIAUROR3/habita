@@ -20,7 +20,13 @@ export function normalizePropertyText(value: string, field: PropertyTextField) {
 }
 
 export function propertyTextSchema(field: PropertyTextField) {
-  const { min, max, letters, label } = propertyTextLimits[field];
+  return validatedTextSchema(propertyTextLimits[field], field);
+}
+
+export function validatedTextSchema(
+  { min, max, letters, label }: { min: number; max: number; letters: number; label: string },
+  field: PropertyTextField = "title",
+) {
 
   return z.string().transform((input, context) => {
     const checked = field === "description" ? input.replace(/\r?\n/gu, "") : input;

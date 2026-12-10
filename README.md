@@ -94,3 +94,11 @@ Las fichas pueden registrar superficie, distribución, dirección referencial y 
 El catálogo de servicios se instala con la migración. Los servicios seleccionados representan declaraciones del agente. Una lista vacía indica falta de información. El seed enriquece las propiedades demo al crearlas, sin sobrescribir fichas existentes. Los ejemplos no incluyen teléfonos ni coordenadas exactas.
 
 Cada agente puede publicar o retirar su teléfono desde **Mi perfil**. El campo valida el formato del número y no verifica su titularidad ni si tiene una cuenta de WhatsApp.
+
+### Solicitudes de visita
+
+La ficha pública recibe solicitudes sin cuenta para propiedades aprobadas. Los turnos duran 30 minutos en `America/La_Paz`, desde las 09:00 hasta las 18:00, con un máximo de 30 días de anticipación. La configuración está en `src/features/appointments/appointment-policy.ts`. La base registra el instante UTC y la fecha de consentimiento. La confirmación pública reconoce la recepción y el agente debe confirmar la visita; el sistema no envía notificaciones.
+
+Los datos de contacto están disponibles en **Mis visitas** solo para el agente propietario. La búsqueda usa el título de la propiedad para mantener el contacto del visitante fuera de las URLs. La respuesta pública no contiene identificadores de citas ni datos del visitante. Los índices parciales impiden duplicados pendientes o confirmados de la misma propiedad y turno por correo o teléfono normalizados. La respuesta de recepción es idéntica al repetir una solicitud. La disponibilidad pública devuelve exclusivamente turnos y estados. Las solicitudes y las transiciones toman el mismo bloqueo de la fila del agente; por eso una confirmación bloquea sus demás propiedades y una cancelación libera el turno futuro. Varias solicitudes pueden permanecer pendientes para el mismo turno. Una visita se puede marcar como realizada al terminar su turno.
+
+La recepción pública limita el cuerpo a 8 KiB y emplea un campo señuelo y límites en memoria por instancia, propiedad y contacto. Los límites por instancia se reinician al reiniciar el proceso. Las llamadas y WhatsApp se inician manualmente. El seed no registra visitantes.
