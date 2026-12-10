@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { DashboardLink } from "@/features/auth/unsaved-navigation";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Send, Trash2 } from "lucide-react";
 import { PropertyRecord, PropertyRecordHeading } from "@/features/properties/property-record";
@@ -79,9 +80,9 @@ function PropertyDetails({ property }: { property: PrivateProperty }) {
       <PropertyRecordHeading property={current} />
       {editable(current.status) && (
         <div className="agent-actions">
-          <Link className="button outline" href={`${agentPath}/${current.id}/editar`}>
+          <DashboardLink documentNavigation className="button outline" href={`${agentPath}/${current.id}/editar`}>
             <Pencil size={16} aria-hidden="true" /> {current.status === "RETURNED" ? "Corregir propiedad" : "Editar propiedad"}
-          </Link>
+          </DashboardLink>
           <button className="button" type="button" onClick={() => open("submit")}><Send size={16} aria-hidden="true" /> {submitLabel}</button>
           {current.status === "DRAFT" && (
             <button className="button danger-outline" type="button" onClick={() => open("delete")}><Trash2 size={16} aria-hidden="true" /> Eliminar borrador</button>

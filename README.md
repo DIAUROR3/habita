@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HABITA
 
-## Getting Started
+Portal inmobiliario boliviano con catálogo público, gestión de propiedades para agentes y revisión de publicaciones para supervisores.
 
-First, run the development server:
+## Desarrollo
 
-```bash
+Usa Node.js **24.22.1** y npm **11.19.1**. Configura las variables de la sección siguiente en tu entorno local y prepara una base PostgreSQL de desarrollo.
+
+```sh
+npm ci
+npm run db:generate
+npm run db:migrate
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+El portal local se abre en `http://localhost:3001`. La base de evaluación puede poblarse manualmente con `ALLOW_DEMO_SEED=true npm run db:seed`. Ejecuta ese comando únicamente contra una base desechable de evaluación. El seed incluye credenciales demo deliberadamente conocidas.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Compilación y arranque
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm ci
+npm run db:generate
+npm run typecheck
+npm run lint
+npm audit
+npm run build
+npm start
+```
 
-## Learn More
+El build genera el cliente Prisma mediante `prebuild`. La generación manual permite ejecutar TypeScript antes del build. El cliente permanece fuera de Git. La generación no se conecta a PostgreSQL y el build no ejecuta migraciones ni el seed. Next.js importa módulos que inicializan Prisma al compilar. Para una compilación aislada, se puede usar `DATABASE_URL=postgresql://127.0.0.1:1/habita npm run build`. El arranque operativo requiere la conexión PostgreSQL real.
 
-To learn more about Next.js, take a look at the following resources:
+El build usa Webpack. Durante la auditoría, Turbopack falló con `EPERM` al abrir el puerto interno de su proceso de CSS. Webpack completó el mismo build con el cliente generado. Los estilos usan CSS propio y el reset Preflight de Tailwind, que Webpack puede importar directamente. `npm start` escucha en `0.0.0.0` y respeta `PORT`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Railway
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+El [Dockerfile](Dockerfile) fija la versión de Node, instala con `npm ci` y conserva Prisma CLI en la imagen para el paso previo al despliegue. [La plantilla de Railway IaC](.railway/railway.ts) configura el servicio `habita`. Revisa ese nombre y el plan en el proyecto Railway correspondiente antes de aplicar la configuración. También puedes configurar los mismos valores desde el panel.
 
-## Deploy on Vercel
+| Paso | Configuración |
+| --- | --- |
+| Build | Dockerfile en la raíz |
+| Pre-deploy | `npm run db:deploy` |
+| Start | `npm start` |
+| Healthcheck | `GET /api/categories` |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Configura las variables externamente en Railway.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Variable | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexión a una base PostgreSQL nueva e independiente |
+| `JWT_SECRET` | Secreto aleatorio de al menos 32 caracteres |
+| `APP_URL` | Origen HTTPS definitivo. Debe coincidir con el origen del navegador para las operaciones de escritura |
+| `EXCHANGE_RATE_API_URL` | Endpoint HTTPS del proveedor de cotización compatible con el esquema existente |
+| `PORT` | Puerto inyectado por Railway |
+
+Usa migraciones para preparar la base de producción. Mantén `ALLOW_DEMO_SEED` sin habilitar en producción y provisiona las cuentas de producción por separado. No importes la base local, las cuentas demo ni las propiedades temporales con títulos como «Prueba M3…», «Prueba M4…» y «Casa de prueba HABITA actualizada». Algunas pruebas locales finalizaron con publicaciones aprobadas.
+
+## Límites operativos
+
+- La CSP conserva scripts inline de Next.js y estilos inline necesarios para la hidratación y la maquetación actual. En producción excluye `unsafe-eval`, restringe scripts y conexiones al propio origen y bloquea marcos, objetos y cambios de URI base. Una política que elimine scripts inline requiere nonces por solicitud y renderizado dinámico de las páginas afectadas.
+- Las imágenes externas HTTPS se cargan en el navegador sin proxy de HABITA y sin enviar el referente de la página. El host externo puede conocer la dirección IP del visitante y cambiar, retirar o servir una imagen pesada.
+- El límite de intentos de acceso vive en memoria por proceso. Se reinicia al reiniciar el servicio y cada réplica aplica su propio contador.
+- El cierre de sesión borra la cookie. Un JWT copiado previamente mantiene su validez hasta expirar.
+- Crear o cambiar el precio de una propiedad requiere una cotización vigente del único proveedor configurado.

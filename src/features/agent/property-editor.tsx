@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { DashboardLink, useUnsavedNavigation } from "@/features/auth/unsaved-navigation";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createPropertySchema, type CreatePropertyInput } from "@/features/properties/property.schema";
@@ -21,9 +21,9 @@ function loadRate(signal: AbortSignal) {
 export function AgentPropertyEditor({ id }: { id?: string }) {
   return (
     <section className="dashboard-home agent-page">
-      <Link className="text-link agent-back" href={id ? `${agentPath}/${id}` : agentPath}>
+      <DashboardLink className="text-link agent-back" href={id ? `${agentPath}/${id}` : agentPath}>
         <ArrowLeft size={17} aria-hidden="true" /> {id ? "Volver al detalle" : "Mis propiedades"}
-      </Link>
+      </DashboardLink>
       <h1>{id ? "Editar propiedad" : "Nueva propiedad"}</h1>
       {id ? <EditProperty id={id} /> : <PropertyForm />}
     </section>
@@ -89,6 +89,17 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
   const [saving, setSaving] = useState(false);
   const notify = usePropertyNotice();
   const router = useRouter();
+  const { setDirty } = useUnsavedNavigation();
+
+  useEffect(() => () => setDirty(false), [setDirty]);
+
+  function trackChanges(event: FormEvent<HTMLFormElement>) {
+    const values = new FormData(event.currentTarget);
+    setDirty(fields.some((name) => {
+      const initial = property?.[name] ?? "";
+      return (values.get(name) ?? initial) !== initial;
+    }));
+  }
 
   function attrs(name: FieldName) {
     return {
@@ -136,6 +147,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      setDirty(false);
       notify(property ? "Cambios guardados." : "Borrador creado.");
       router.replace(`${agentPath}/${result.id}`);
     } catch (error) {
@@ -148,7 +160,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
   const estimate = rate.data && validPrice.success ? Number(validPrice.data) * Number(rate.data.rate) : null;
 
   return (
-    <form className="agent-editor" method="post" onSubmit={save} noValidate aria-busy={saving}>
+    <form className="agent-editor" method="post" onChange={trackChanges} onSubmit={save} noValidate aria-busy={saving}>
       <fieldset disabled={saving} className="agent-editor-fields">
         <div className="agent-panel editor-main">
           <h2>Datos de la propiedad</h2>
@@ -219,7 +231,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
         <button className="button" type="submit" disabled={saving || !categories.data?.length}>
           {saving ? "Guardando…" : property ? "Guardar cambios" : "Guardar borrador"}
         </button>
-        <Link className="text-link" href={property ? `${agentPath}/${property.id}` : agentPath}>Cancelar</Link>
+        <DashboardLink className="text-link" href={property ? `${agentPath}/${property.id}` : agentPath}>Cancelar</DashboardLink>
       </div>
     </form>
   );

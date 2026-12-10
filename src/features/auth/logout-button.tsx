@@ -2,19 +2,22 @@
 
 import { useState } from "react";
 import { LogOut } from "lucide-react";
+import { useUnsavedNavigation } from "./unsaved-navigation";
 
 export function LogoutButton() {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { confirmLeave, setDirty } = useUnsavedNavigation();
 
   async function logout() {
-    if (pending) return;
+    if (pending || !confirmLeave()) return;
     setPending(true);
     setFailed(false);
 
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (response.ok) {
+        setDirty(false);
         window.location.replace("/login");
         return;
       }
