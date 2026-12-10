@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { ArrowLeft, MapPin } from "lucide-react";
+import { propertyIdSchema } from "@/features/properties/property.schema";
+import { PropertyPrices } from "@/features/public-portal/property-card";
+import { PropertyPhoto } from "@/features/public-portal/property-photo";
+import { AppError } from "@/server/http/errors";
+import { getPublicProperty } from "@/server/properties/property.service";
+
+export const dynamic = "force-dynamic";
+
+const getProperty = cache(async (id: string) => {
+  const parsed = propertyIdSchema.safeParse(id);
+  if (!parsed.success) notFound();
+
+  try {
+    return await getPublicProperty(parsed.data);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "PROPERTY_NOT_FOUND") notFound();
+    throw error;
+  }
+});
+
+export async function generateMetadata({ params }: PageProps<"/propiedades/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const property = await getProperty(id);
+  return { title: property.title, description: property.description.slice(0, 160) };
+}
+
+const publicationDate = new Intl.DateTimeFormat("es-BO", {
+  dateStyle: "long",
+  timeZone: "America/La_Paz",
+});
+
+export default async function PropertyPage({ params }: PageProps<"/propiedades/[id]">) {
+  const { id } = await params;
+  const property = await getProperty(id);
+
+  return (
+    <article className="wrap detail">
+      <Link className="text-link back-link" href="/propiedades"><ArrowLeft size={17} aria-hidden="true" /> Volver al catálogo</Link>
+      <header className="detail-heading">
+        <p className="eyebrow"><span className="bronze-line" /> {property.category.name}</p>
+        <h1>{property.title}</h1>
+        <p className="location"><MapPin size={18} aria-hidden="true" /> {property.zone}, {property.city}</p>
+      </header>
+      <div className="detail-grid">
+        <PropertyPhoto source={property.imageUrl} title={property.title} priority />
+        <aside className="detail-facts" aria-labelledby="facts-title">
+          <h2 id="facts-title">Datos de la propiedad</h2>
+          <dl>
+            <div><dt>Precio</dt><dd><PropertyPrices priceUsd={property.priceUsd} priceBob={property.priceBob} /></dd></div>
+            <div><dt>Agente</dt><dd>{property.agent.name}</dd></div>
+            <div><dt>Ubicación</dt><dd>{property.zone}, {property.city}</dd></div>
+            {property.publishedAt && (
+              <div><dt>Fecha de publicación</dt><dd><time dateTime={property.publishedAt.toISOString()}>{publicationDate.format(property.publishedAt)}</time></dd></div>
+            )}
+          </dl>
+        </aside>
+        <section className="description">
+          <h2>Descripción</h2>
+          <p>{property.description}</p>
+        </section>
+      </div>
+    </article>
+  );
+}

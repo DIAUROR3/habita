@@ -1,0 +1,12 @@
+.git
+.agents
+.codex
+.aws
+.railway
+node_modules
+.next
+src/generated/prisma
+*.tsbuildinfo
+.env*
+**/.env*
+*.pem

@@ -55,3 +55,11 @@ next-env.d.ts
 /.claude/
 /.windsurf/
 /skills-lock.json
+
+# Version only the custom HABITA skill
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/habita-frontend/
+!/.agents/skills/habita-frontend/**
