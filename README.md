@@ -59,5 +59,22 @@ Usa migraciones para preparar la base de producción. Mantén `ALLOW_DEMO_SEED` 
 - La CSP conserva scripts inline de Next.js y estilos inline necesarios para la hidratación y la maquetación actual. En producción excluye `unsafe-eval`, restringe scripts y conexiones al propio origen y bloquea marcos, objetos y cambios de URI base. Una política que elimine scripts inline requiere nonces por solicitud y renderizado dinámico de las páginas afectadas.
 - Las imágenes externas HTTPS se cargan en el navegador sin proxy de HABITA y sin enviar el referente de la página. El host externo puede conocer la dirección IP del visitante y cambiar, retirar o servir una imagen pesada.
 - El límite de intentos de acceso vive en memoria por proceso. Se reinicia al reiniciar el servicio y cada réplica aplica su propio contador.
-- El cierre de sesión borra la cookie. Un JWT copiado previamente mantiene su validez hasta expirar.
+- El cierre de sesión borra la cookie y se comunica a las demás pestañas del navegador. Los JWT tienen vencimiento de 15 minutos desde la última actividad renovada y un máximo absoluto de 8 horas desde el inicio. Un JWT copiado previamente puede utilizarse hasta su vencimiento y renovarse dentro del límite absoluto, ya que no hay revocación centralizada.
 - Crear o cambiar el precio de una propiedad requiere una cotización vigente del único proveedor configurado.
+
+
+## Validaciones comerciales
+
+HABITA mantiene rangos de demostración configurables en `src/features/properties/commercial-policy.ts`. Son políticas comerciales de la aplicación, sin carácter legal ni de referencia oficial de mercado.
+
+| Operación | Mínimo USD | Máximo USD |
+| --- | --- | --- |
+| Venta | 1.000 | 50.000.000 |
+| Alquiler mensual | 20 | 100.000 |
+| Anticrético | 500 | 5.000.000 |
+
+El modelo actual aplica venta a las altas y a los cambios de precio. Los registros anteriores se conservan y las ediciones parciales validan los campos enviados. Las reglas de texto normalizan espacios y conservan los saltos de línea de la descripción.
+
+En los paneles, la renovación activa se inicia con clics o teclas del usuario y se limita a una solicitud cada diez segundos por pestaña. Durante el último minuto de inactividad solo el botón de continuación renueva la sesión. Consultar el estado de sesión y cargar datos en segundo plano no extiende el vencimiento.
+
+Para ejecutar las pruebas de validación y del JWT usa `node --conditions=react-server --import tsx --test tests/*.test.ts`.

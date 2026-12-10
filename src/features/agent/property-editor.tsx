@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { DashboardLink, useUnsavedNavigation } from "@/features/auth/unsaved-navigation";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { createPropertySchema, type CreatePropertyInput } from "@/features/properties/property.schema";
+import { createPropertySchema, updatePropertySchema } from "@/features/properties/property.schema";
+import { commercialPriceLimits, formatPriceLimit } from "@/features/properties/commercial-policy";
+import { normalizePropertyText, propertyTextLimits, type PropertyTextField } from "@/features/properties/property-text";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { agentPath, editable, formatAmount, formatRate, requestData, type PrivateProperty, type Category, type ExchangeRate } from "@/features/properties/property-api";
 import { RequestError, usePropertyNotice } from "@/features/properties/property-feedback";
@@ -67,6 +69,39 @@ function Field({ name, label, error, children }: { name: FieldName; label: strin
   );
 }
 
+function PropertyTextInput({ name, label, initial = "", error }: {
+  name: PropertyTextField;
+  label: string;
+  initial?: string;
+  error?: string;
+}) {
+  const [value, setValue] = useState(initial);
+  const { min, max } = propertyTextLimits[name];
+  const props = {
+    id: name,
+    name,
+    required: true,
+    minLength: min,
+    maxLength: max,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": `${name}-counter${error ? ` ${name}-error` : ""}`,
+    value,
+  };
+
+  return (
+    <Field name={name} label={label} error={error}>
+      {name === "description" ? (
+        <textarea {...props} rows={6} onChange={(event) => setValue(event.target.value)} />
+      ) : (
+        <input {...props} onChange={(event) => setValue(event.target.value)} />
+      )}
+      <p className="field-counter" id={`${name}-counter`}>
+        {normalizePropertyText(value, name).length} / {max} caracteres · Mínimo {min}
+      </p>
+    </Field>
+  );
+}
+
 function safePreview(source: string) {
   try {
     const url = new URL(source);
@@ -85,6 +120,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
   const [preview, setPreview] = useState(property?.imageUrl ?? null);
   const [previewError, setPreviewError] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [noChanges, setNoChanges] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const [saving, setSaving] = useState(false);
   const notify = usePropertyNotice();
@@ -93,12 +129,16 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
 
   useEffect(() => () => setDirty(false), [setDirty]);
 
-  function trackChanges(event: FormEvent<HTMLFormElement>) {
-    const values = new FormData(event.currentTarget);
-    setDirty(fields.some((name) => {
+  function changedFields(values: FormData) {
+    return fields.filter((name) => {
       const initial = property?.[name] ?? "";
       return (values.get(name) ?? initial) !== initial;
-    }));
+    });
+  }
+
+  function trackChanges(event: FormEvent<HTMLFormElement>) {
+    setNoChanges(false);
+    setDirty(changedFields(new FormData(event.currentTarget)).length > 0);
   }
 
   function attrs(name: FieldName) {
@@ -116,16 +156,19 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
     setFailure(undefined);
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const values = Object.fromEntries(fields.map((name) => [name, formData.get(name)]));
-    values.imageUrl = String(values.imageUrl ?? "").trim() || null;
-    const parsed = createPropertySchema.safeParse(values);
+    const submittedFields = property ? changedFields(formData) : fields;
+    if (!submittedFields.length) {
+      setNoChanges(true);
+      return;
+    }
+
+    const values = Object.fromEntries(submittedFields.map((name) => [name, formData.get(name)]));
+    if ("imageUrl" in values) values.imageUrl = String(values.imageUrl ?? "").trim() || null;
+    const schema = property ? updatePropertySchema : createPropertySchema;
+    const parsed = schema.safeParse(values);
     if (!parsed.success) {
       const { fieldErrors } = parsed.error.flatten();
-      setErrors({
-        ...fieldErrors,
-        city: fieldErrors.city && ["Ingresa una ciudad de entre 2 y 100 caracteres."],
-        zone: fieldErrors.zone && ["Ingresa una zona de entre 2 y 100 caracteres."],
-      });
+      setErrors(fieldErrors);
       const first = fields.find((name) => fieldErrors[name]);
       if (first) form.querySelector<HTMLElement>(`#${first}`)?.focus();
       return;
@@ -139,13 +182,12 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
 
     setErrors({});
     setSaving(true);
-    const body: CreatePropertyInput = parsed.data;
 
     try {
       const result = await requestData<PrivateProperty>(property ? `/api/properties/${property.id}` : "/api/properties", {
         method: property ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(parsed.data),
       });
       setDirty(false);
       notify(property ? "Cambios guardados." : "Borrador creado.");
@@ -164,19 +206,11 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
       <fieldset disabled={saving} className="agent-editor-fields">
         <div className="agent-panel editor-main">
           <h2>Datos de la propiedad</h2>
-          <Field name="title" label="Título" error={errors.title?.[0]}>
-            <input {...attrs("title")} required maxLength={160} defaultValue={property?.title} />
-          </Field>
-          <Field name="description" label="Descripción" error={errors.description?.[0]}>
-            <textarea {...attrs("description")} required rows={6} maxLength={10000} defaultValue={property?.description} />
-          </Field>
+          <PropertyTextInput name="title" label="Título" initial={property?.title} error={errors.title?.[0]} />
+          <PropertyTextInput name="description" label="Descripción" initial={property?.description} error={errors.description?.[0]} />
           <div className="editor-location">
-            <Field name="city" label="Ciudad" error={errors.city?.[0]}>
-              <input {...attrs("city")} required maxLength={100} defaultValue={property?.city} />
-            </Field>
-            <Field name="zone" label="Zona" error={errors.zone?.[0]}>
-              <input {...attrs("zone")} required maxLength={100} defaultValue={property?.zone} />
-            </Field>
+            <PropertyTextInput name="city" label="Ciudad" initial={property?.city} error={errors.city?.[0]} />
+            <PropertyTextInput name="zone" label="Zona" initial={property?.zone} error={errors.zone?.[0]} />
           </div>
           <Field name="categoryId" label="Categoría" error={errors.categoryId?.[0]}>
             {categories.data ? (
@@ -191,8 +225,11 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
           <section className="agent-panel editor-main">
             <h2>Precio y conversión</h2>
             <Field name="priceUsd" label="Precio en USD" error={errors.priceUsd?.[0]}>
-              <input {...attrs("priceUsd")} required inputMode="decimal" maxLength={15} value={price} onChange={(event) => setPrice(event.target.value)} />
+              <input {...attrs("priceUsd")} required inputMode="decimal" maxLength={15} aria-describedby={errors.priceUsd ? "priceUsd-error sale-range" : "sale-range"} value={price} onChange={(event) => setPrice(event.target.value)} />
             </Field>
+            <p id="sale-range" className="agent-note">
+              Rango de venta de HABITA: USD {formatPriceLimit.format(commercialPriceLimits.sale.min)} a USD {formatPriceLimit.format(commercialPriceLimits.sale.max)}.
+            </p>
             {rate.pending && <p role="status">Consultando el tipo de cambio…</p>}
             {rate.data ? (
               <dl className="agent-facts">
@@ -226,6 +263,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
           </section>
         </div>
       </fieldset>
+      {noChanges && <p role="status">No hay cambios que guardar.</p>}
       {failure !== undefined && <RequestError error={failure} />}
       <div className="agent-actions">
         <button className="button" type="submit" disabled={saving || !categories.data?.length}>

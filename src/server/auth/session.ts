@@ -2,89 +2,96 @@ import "server-only";
 
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { cache } from "react";
+import { ABSOLUTE_SESSION_SECONDS, sessionExpiry, type SessionTiming } from "@/features/auth/session-policy";
 
 export const SESSION_COOKIE_NAME = "habita_session";
 
-export const SESSION_DURATION_SECONDS = 8 * 60 * 60;
-
 const JWT_ISSUER = "habita";
 const JWT_AUDIENCE = "habita-web";
+const userIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Session = { userId: string; startedAt: number; expiresAt: number };
 
 function getSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
 
   if (!secret || secret.length < 32) {
-    throw new Error(
-      "JWT_SECRET must contain at least 32 characters",
-    );
+    throw new Error("JWT_SECRET must contain at least 32 characters");
   }
 
   return new TextEncoder().encode(secret);
 }
 
-export async function createSessionToken(
-  userId: string,
-): Promise<string> {
-  return new SignJWT({})
-    .setProtectedHeader({
-      alg: "HS256",
-      typ: "JWT",
-    })
+const epochSeconds = (date = new Date()) => Math.floor(date.getTime() / 1000);
+
+async function signSession(userId: string, startedAt: number, now: number) {
+  const expiresAt = sessionExpiry(startedAt, now);
+  const token = await new SignJWT({ startedAt })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(userId)
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
+    .setIssuedAt(now)
+    .setExpirationTime(expiresAt)
     .sign(getSecret());
+
+  return { token, session: { userId, startedAt, expiresAt } };
 }
 
-export async function verifySessionToken(
-  token: string,
-): Promise<string | null> {
+export function createSessionToken(userId: string, date = new Date()) {
+  const now = epochSeconds(date);
+  return signSession(userId, now, now);
+}
+
+export function renewSessionToken(session: Session, date = new Date()) {
+  const now = epochSeconds(date);
+  if (now >= session.expiresAt) return null;
+  return signSession(session.userId, session.startedAt, now);
+}
+
+export async function verifySessionToken(token: string, date = new Date()): Promise<Session | null> {
   const secret = getSecret();
 
   try {
-    const { payload } = await jwtVerify(
-      token,
-      secret,
-      {
-        algorithms: ["HS256"],
-        issuer: JWT_ISSUER,
-        audience: JWT_AUDIENCE,
-        requiredClaims: ["sub", "iat", "exp"],
-        maxTokenAge: SESSION_DURATION_SECONDS,
-      },
-    );
+    const { payload } = await jwtVerify(token, secret, {
+      algorithms: ["HS256"],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      requiredClaims: ["sub", "iat", "exp", "startedAt"],
+      currentDate: date,
+    });
 
+    const { sub, startedAt, iat, exp } = payload;
     if (
-      typeof payload.sub !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        payload.sub,
-      )
-    ) {
-      return null;
-    }
+      typeof sub !== "string" || !userIdPattern.test(sub) ||
+      typeof startedAt !== "number" || !Number.isSafeInteger(startedAt) ||
+      typeof iat !== "number" || !Number.isSafeInteger(iat) ||
+      startedAt > iat || iat > epochSeconds(date) ||
+      exp !== sessionExpiry(startedAt, iat)
+    ) return null;
 
-    return payload.sub;
+    return { userId: sub, startedAt, expiresAt: exp };
   } catch {
     return null;
   }
 }
 
-export async function getSessionUserId(): Promise<
-  string | null
-> {
-  const cookieStore = await cookies();
+export const getSession = cache(async () => {
+  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  return token ? verifySessionToken(token) : null;
+});
 
-  const token = cookieStore.get(
-    SESSION_COOKIE_NAME,
-  )?.value;
+export async function getSessionUserId() {
+  return (await getSession())?.userId ?? null;
+}
 
-  if (!token) {
-    return null;
-  }
-
-  return verifySessionToken(token);
+export function sessionTiming(session: Session): SessionTiming {
+  return {
+    expiresAt: session.expiresAt * 1000,
+    absoluteExpiresAt: (session.startedAt + ABSOLUTE_SESSION_SECONDS) * 1000,
+    serverTime: Date.now(),
+  };
 }
 
 export const sessionCookieOptions = {
@@ -92,5 +99,4 @@ export const sessionCookieOptions = {
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: SESSION_DURATION_SECONDS,
 };

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LogOut } from "lucide-react";
+import { announceSessionChange, withSessionCookieLock } from "./session-browser";
 import { useUnsavedNavigation } from "./unsaved-navigation";
 
 export function LogoutButton() {
@@ -15,8 +16,9 @@ export function LogoutButton() {
     setFailed(false);
 
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const response = await withSessionCookieLock(() => fetch("/api/auth/logout", { method: "POST" }));
       if (response.ok) {
+        announceSessionChange("logout");
         setDirty(false);
         window.location.replace("/login");
         return;

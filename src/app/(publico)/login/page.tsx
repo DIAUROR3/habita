@@ -6,9 +6,11 @@ import { LoginForm } from "@/features/auth/login-form";
 
 export const metadata: Metadata = { title: "Iniciar sesión" };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const user = await getDashboardUser();
   if (user) redirect(dashboardByRole[user.role].href);
+
+  const expired = (await searchParams).sesion === "expirada";
 
   return (
     <section className="wrap login-page" aria-labelledby="login-title">
@@ -19,6 +21,7 @@ export default async function LoginPage() {
       <div className="login-panel">
         <h1 id="login-title">Iniciar sesión</h1>
         <p className="login-intro">Ingresa con tu cuenta de agente o supervisor.</p>
+        {expired && <p className="auth-error" role="status">Tu sesión venció. Vuelve a iniciar sesión para continuar.</p>}
         <LoginForm />
       </div>
     </section>

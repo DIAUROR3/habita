@@ -2,11 +2,16 @@ import { ArrowUpRight, LayoutDashboard } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { dashboardByRole, requireDashboardUser } from "@/features/auth/dashboard-session";
 import { DashboardLink, UnsavedNavigation } from "@/features/auth/unsaved-navigation";
+import { redirect } from "next/navigation";
+import { getSession, sessionTiming } from "@/server/auth/session";
+import { SessionMonitor } from "@/features/auth/session-monitor";
 import { LogoutButton } from "@/features/auth/logout-button";
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireDashboardUser();
   const dashboard = dashboardByRole[user.role];
+  const session = await getSession();
+  if (!session) redirect("/login");
 
   return (
     <UnsavedNavigation>
@@ -29,7 +34,10 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           </nav>
           <LogoutButton />
         </aside>
-        <main className="dashboard-content" id="panel-contenido" tabIndex={-1}>{children}</main>
+        <main className="dashboard-content" id="panel-contenido" tabIndex={-1}>
+          <SessionMonitor initial={sessionTiming(session)} />
+          {children}
+        </main>
       </div>
     </UnsavedNavigation>
   );

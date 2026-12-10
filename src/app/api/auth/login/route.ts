@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
     const user = await authenticateUser(result.data);
 
-    const token = await createSessionToken(user.id);
+    const { token, session } = await createSessionToken(user.id);
 
     clearLoginRateLimit(result.data.email);
 
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     response.cookies.set(
       SESSION_COOKIE_NAME,
       token,
-      sessionCookieOptions,
+      { ...sessionCookieOptions, expires: new Date(session.expiresAt * 1000) },
     );
 
     return response;

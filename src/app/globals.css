@@ -334,3 +334,23 @@ button { cursor: pointer; }
 .review-form h2 + p { margin-top: 0; }
 .review-form .field [aria-invalid="true"] { border-color: #922e25; }
 .review-form .agent-actions { margin: 0; }
+
+.session-warning {
+  position: fixed;
+  z-index: 10;
+  inset-inline-end: 1rem;
+  bottom: 1rem;
+  width: min(30rem, calc(100% - 2rem));
+  box-shadow: 0 4px 18px rgb(16 43 35 / 18%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  padding: .8rem 1rem;
+  border-inline-start: 3px solid var(--bronze);
+  background: #f4ead9;
+  color: var(--deep-forest);
+}
+.session-warning > p { flex: 1 1 16rem; }
+.field .field-counter { color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.property-card, .detail, .agent-property-row, .agent-panel { overflow-wrap: anywhere; }

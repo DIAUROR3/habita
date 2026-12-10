@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { commercialPriceLimits, formatPriceLimit, type Operation } from "./commercial-policy";
+import { propertyTextSchema } from "./property-text";
 
 const imageUrlSchema = z
   .string()
@@ -12,38 +14,23 @@ const imageUrlSchema = z
   .nullable()
   .optional();
 
+export function commercialPriceSchema(operation: Operation) {
+  const { min, max } = commercialPriceLimits[operation];
+  return z.string()
+    .trim()
+    .regex(/^\d{1,12}(\.\d{1,2})?$/, "Ingresa un precio válido con hasta dos decimales.")
+    .refine((value) => Number(value) >= min && Number(value) <= max,
+      `El precio debe estar entre USD ${formatPriceLimit.format(min)} y USD ${formatPriceLimit.format(max)}.`);
+}
+
 export const createPropertySchema = z.strictObject({
-  title: z
-    .string()
-    .trim()
-    .min(3, "El título es demasiado corto")
-    .max(160),
-
-  description: z
-    .string()
-    .trim()
-    .min(10, "La descripción es demasiado corta")
-    .max(10000),
-
-  city: z.string().trim().min(2).max(100),
-
-  zone: z.string().trim().min(2).max(100),
-
-  categoryId: z.uuid("Categoría inválida"),
-
+  title: propertyTextSchema("title"),
+  description: propertyTextSchema("description"),
+  city: propertyTextSchema("city"),
+  zone: propertyTextSchema("zone"),
+  categoryId: z.uuid("Selecciona una categoría válida."),
   imageUrl: imageUrlSchema,
-
-  priceUsd: z
-    .string()
-    .trim()
-    .regex(
-      /^\d{1,12}(\.\d{1,2})?$/,
-      "Ingresa un precio válido con hasta dos decimales",
-    )
-    .refine(
-      (value) => Number(value) > 0,
-      "El precio debe ser mayor que cero",
-    ),
+  priceUsd: commercialPriceSchema("sale"),
 });
 
 export const updatePropertySchema =
