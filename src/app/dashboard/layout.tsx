@@ -1,4 +1,5 @@
 import { ArrowUpRight, LayoutDashboard } from "lucide-react";
+import { CurrencyPreference } from "@/features/properties/property-prices";
 import { Brand } from "@/components/brand";
 import { dashboardByRole, requireDashboardUser } from "@/features/auth/dashboard-session";
 import { DashboardLink, UnsavedNavigation } from "@/features/auth/unsaved-navigation";
@@ -32,6 +33,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               <LayoutDashboard size={18} aria-hidden="true" /> {dashboard.title}
             </DashboardLink>
           </nav>
+          <CurrencyPreference />
           <LogoutButton />
         </aside>
         <main className="dashboard-content" id="panel-contenido" tabIndex={-1}>

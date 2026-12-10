@@ -43,7 +43,7 @@ test("aplica mínimos y máximos inclusivos después de normalizar", () => {
 });
 
 test("aplica los rangos de cada operación y usa venta en altas y actualizaciones", () => {
-  for (const operation of ["sale", "monthlyRent", "anticretico"] as const) {
+  for (const operation of ["SALE", "RENT", "ANTICRETICO"] as const) {
     const { min, max } = commercialPriceLimits[operation];
     const schema = commercialPriceSchema(operation);
     for (const price of [min.toFixed(2), max.toFixed(2)]) assert.equal(schema.safeParse(price).success, true);
@@ -52,6 +52,12 @@ test("aplica los rangos de cada operación y usa venta en altas y actualizacione
     }
   }
   assert.equal(createPropertySchema.safeParse({ ...property, priceUsd: "999.99" }).success, false);
-  assert.equal(updatePropertySchema.safeParse({ priceUsd: "50000000.01" }).success, false);
+  assert.equal(createPropertySchema.safeParse({ ...property, priceUsd: "50000000.01" }).success, false);
+  const { priceUsd, ...rest } = property;
+  assert.equal(createPropertySchema.safeParse({ ...rest, operationType: "RENT", originalCurrency: "BOB", originalAmount: "3000" }).success, true);
+  assert.equal(createPropertySchema.safeParse({ ...rest, operationType: "ANTICRETICO", originalCurrency: "USD", originalAmount: "450" }).success, false);
+  assert.equal(updatePropertySchema.safeParse({ originalCurrency: "BOB" }).success, false);
+  assert.equal(updatePropertySchema.safeParse({ originalCurrency: "USD", originalAmount: priceUsd, priceUsd }).success, false);
+  assert.equal(updatePropertySchema.safeParse({ originalCurrency: "USD", originalAmount: "1000", exchangeRate: "7.00" }).success, false);
   assert.equal(updatePropertySchema.safeParse({ priceBob: "9000" }).success, false);
 });

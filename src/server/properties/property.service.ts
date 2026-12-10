@@ -11,7 +11,6 @@ import {
 
 import {
   getOfficialExchangeRate,
-  convertUsdToBob,
 } from "@/server/exchange-rate/exchange-rate.service";
 
 import {
@@ -25,7 +24,9 @@ import type {
   PropertyQuery,
 } from "@/features/properties/property.schema";
 
-import type { Role } from "@/generated/prisma/enums";
+import { commercialPriceMessage } from "@/features/properties/commercial-policy";
+import { calculatePropertyAmounts, isCommercialPrice } from "./property-pricing";
+import type { OperationType, PropertyCurrency, Role } from "@/generated/prisma/enums";
 
 type PropertyActor = {
   id: string;
@@ -60,6 +61,31 @@ function validateConvertedPrice(
       "El precio convertido supera los límites permitidos",
     );
   }
+}
+
+function validateCommercialPrice(operation: OperationType, amount: Prisma.Decimal, currency: PropertyCurrency, rate: Prisma.Decimal) {
+  if (!isCommercialPrice(operation, amount, currency, rate)) {
+    throw new AppError(422, "COMMERCIAL_PRICE_OUT_OF_RANGE", commercialPriceMessage(operation));
+  }
+}
+
+async function priceProperty(operation: OperationType, amount: Prisma.Decimal, currency: PropertyCurrency) {
+  if (currency === "USD") validateCommercialPrice(operation, amount, currency, new Prisma.Decimal(1));
+  const exchange = await getOfficialExchangeRate();
+  if (currency === "BOB") validateCommercialPrice(operation, amount, currency, exchange.rate);
+  const prices = calculatePropertyAmounts(amount, currency, exchange.rate);
+
+  validateConvertedPrice(prices.priceUsd);
+  validateConvertedPrice(prices.priceBob);
+
+  return {
+    ...prices,
+    originalAmount: amount,
+    originalCurrency: currency,
+    exchangeRate: exchange.rate,
+    exchangeRateAt: exchange.fetchedAt,
+    exchangeRateIsIllustrative: false,
+  };
 }
 
 function getPrivateScope(
@@ -130,6 +156,8 @@ function getSearchFilters(
         }
       : {}),
 
+    ...(query.operationType ? { operationType: query.operationType } : {}),
+
     ...(query.categoryId
       ? {
           categoryId: query.categoryId,
@@ -166,18 +194,10 @@ export async function createProperty(
 
   await ensureCategoryExists(input.categoryId);
 
-  const exchange = await getOfficialExchangeRate();
-
-  const priceUsd = new Prisma.Decimal(
-    input.priceUsd,
-  );
-
-  const priceBob = convertUsdToBob(
-    priceUsd,
-    exchange.rate,
-  );
-
-  validateConvertedPrice(priceBob);
+  const operationType = input.operationType ?? "SALE";
+  const originalAmount = input.originalAmount ?? input.priceUsd;
+  if (originalAmount === undefined) throw new AppError(422, "MISSING_PRICE", "Indica el monto de origen");
+  const prices = await priceProperty(operationType, new Prisma.Decimal(originalAmount), input.originalCurrency ?? "USD");
 
   return prisma.$transaction(async (tx) => {
     const property = await tx.property.create({
@@ -191,10 +211,8 @@ export async function createProperty(
         categoryId: input.categoryId,
         agentId: actor.id,
 
-        priceUsd,
-        priceBob,
-        exchangeRate: exchange.rate,
-        exchangeRateAt: exchange.fetchedAt,
+        operationType,
+        ...prices,
 
         status: "DRAFT",
       },
@@ -345,28 +363,21 @@ export async function updateProperty(
       : {}),
   };
 
-  if (input.priceUsd !== undefined) {
-    const priceUsd = new Prisma.Decimal(
-      input.priceUsd,
-    );
+  const operation = input.operationType ?? existing.operationType;
+  const legacyAmount = input.priceUsd === undefined ? null : new Prisma.Decimal(input.priceUsd);
+  const changesLegacyPrice = legacyAmount !== null && !legacyAmount.eq(existing.priceUsd);
+  const amount = input.originalAmount !== undefined ? new Prisma.Decimal(input.originalAmount)
+    : changesLegacyPrice ? legacyAmount : existing.originalAmount;
+  const currency = input.originalCurrency ?? (changesLegacyPrice ? "USD" : existing.originalCurrency);
+  const priceChanged = !amount.eq(existing.originalAmount) || currency !== existing.originalCurrency;
 
-    if (!priceUsd.eq(existing.priceUsd)) {
-      const exchange =
-        await getOfficialExchangeRate();
-
-      const priceBob = convertUsdToBob(
-        priceUsd,
-        exchange.rate,
-      );
-
-      validateConvertedPrice(priceBob);
-
-      data.priceUsd = priceUsd;
-      data.priceBob = priceBob;
-      data.exchangeRate = exchange.rate;
-      data.exchangeRateAt = exchange.fetchedAt;
-    }
+  if (priceChanged) {
+    Object.assign(data, await priceProperty(operation, amount, currency));
+  } else if (operation !== existing.operationType) {
+    validateCommercialPrice(operation, existing.originalAmount, existing.originalCurrency, existing.exchangeRate);
   }
+
+  if (input.operationType !== undefined) data.operationType = operation;
 
   return prisma.$transaction(async (tx) => {
     const result = await tx.property.updateMany({

@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { DashboardLink, useUnsavedNavigation } from "@/features/auth/unsaved-navigation";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { createPropertySchema, updatePropertySchema } from "@/features/properties/property.schema";
-import { commercialPriceLimits, formatPriceLimit } from "@/features/properties/commercial-policy";
+import { commercialPriceSchema, createPropertySchema, originalAmountSchema, updatePropertySchema } from "@/features/properties/property.schema";
+import { commercialPriceMessage } from "@/features/properties/commercial-policy";
 import { normalizePropertyText, propertyTextLimits, type PropertyTextField } from "@/features/properties/property-text";
+import { operationLabels, operationPriceLabels, operations, PropertyCurrency, OperationType } from "@/features/properties/operation";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { agentPath, editable, formatAmount, formatRate, requestData, type PrivateProperty, type Category, type ExchangeRate } from "@/features/properties/property-api";
 import { RequestError, usePropertyNotice } from "@/features/properties/property-feedback";
@@ -55,7 +56,7 @@ function EditProperty({ id }: { id: string }) {
   );
 }
 
-const fields = ["title", "description", "city", "zone", "categoryId", "imageUrl", "priceUsd"] as const;
+const fields = ["title", "description", "city", "zone", "categoryId", "imageUrl", "operationType", "originalCurrency", "originalAmount"] as const;
 type FieldName = typeof fields[number];
 type FieldErrors = Partial<Record<FieldName, string[]>>;
 
@@ -115,7 +116,9 @@ function safePreview(source: string) {
 function PropertyForm({ property }: { property?: PrivateProperty }) {
   const categories = usePropertyResource(loadCategories);
   const rate = usePropertyResource(loadRate);
-  const [price, setPrice] = useState(property?.priceUsd ?? "");
+  const [price, setPrice] = useState(property?.originalAmount ?? "");
+  const [operation, setOperation] = useState<OperationType>(property?.operationType ?? "SALE");
+  const [currency, setCurrency] = useState<PropertyCurrency>(property?.originalCurrency ?? "USD");
   const [image, setImage] = useState(property?.imageUrl ?? "");
   const [preview, setPreview] = useState(property?.imageUrl ?? null);
   const [previewError, setPreviewError] = useState(false);
@@ -131,7 +134,7 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
 
   function changedFields(values: FormData) {
     return fields.filter((name) => {
-      const initial = property?.[name] ?? "";
+      const initial = property?.[name] ?? (name === "operationType" ? "SALE" : name === "originalCurrency" ? "USD" : "");
       return (values.get(name) ?? initial) !== initial;
     });
   }
@@ -156,13 +159,17 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
     setFailure(undefined);
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const submittedFields = property ? changedFields(formData) : fields;
-    if (!submittedFields.length) {
+    const submittedFields = new Set<FieldName>(property ? changedFields(formData) : fields);
+    if (submittedFields.has("originalAmount") || submittedFields.has("originalCurrency")) {
+      submittedFields.add("originalAmount");
+      submittedFields.add("originalCurrency");
+    }
+    if (!submittedFields.size) {
       setNoChanges(true);
       return;
     }
 
-    const values = Object.fromEntries(submittedFields.map((name) => [name, formData.get(name)]));
+    const values = Object.fromEntries([...submittedFields].map((name) => [name, formData.get(name)]));
     if ("imageUrl" in values) values.imageUrl = String(values.imageUrl ?? "").trim() || null;
     const schema = property ? updatePropertySchema : createPropertySchema;
     const parsed = schema.safeParse(values);
@@ -172,6 +179,15 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
       const first = fields.find((name) => fieldErrors[name]);
       if (first) form.querySelector<HTMLElement>(`#${first}`)?.focus();
       return;
+    }
+
+    if (parsed.data.originalCurrency === "USD") {
+      const usd = commercialPriceSchema(operation).safeParse(parsed.data.originalAmount);
+      if (!usd.success) {
+        setErrors({ originalAmount: [usd.error.issues[0].message] });
+        form.querySelector<HTMLElement>("#originalAmount")?.focus();
+        return;
+      }
     }
 
     if (parsed.data.imageUrl && !safePreview(parsed.data.imageUrl)) {
@@ -198,8 +214,24 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
     }
   }
 
-  const validPrice = createPropertySchema.shape.priceUsd.safeParse(price);
-  const estimate = rate.data && validPrice.success ? Number(validPrice.data) * Number(rate.data.rate) : null;
+  const validPrice = originalAmountSchema.safeParse(price);
+  const historical = Boolean(property && currency === property.originalCurrency &&
+    validPrice.success && Number(validPrice.data) === Number(property.originalAmount));
+  const appliedRate = historical ? property?.exchangeRate : rate.data?.rate;
+  const estimate = appliedRate && validPrice.success
+    ? (currency === "USD" ? Number(validPrice.data) * Number(appliedRate) : Number(validPrice.data) / Number(appliedRate))
+    : null;
+
+  function changeCurrency(next: PropertyCurrency) {
+    if (next === currency) return;
+    if (price.trim()) {
+      if (!rate.data || !validPrice.success) return;
+      const currentRate = Number(rate.data.rate);
+      const converted = currency === "USD" ? Number(validPrice.data) * currentRate : Number(validPrice.data) / currentRate;
+      setPrice(converted.toFixed(2));
+    }
+    setCurrency(next);
+  }
 
   return (
     <form className="agent-editor" method="post" onChange={trackChanges} onSubmit={save} noValidate aria-busy={saving}>
@@ -223,26 +255,48 @@ function PropertyForm({ property }: { property?: PrivateProperty }) {
         </div>
         <div className="editor-side">
           <section className="agent-panel editor-main">
-            <h2>Precio y conversión</h2>
-            <Field name="priceUsd" label="Precio en USD" error={errors.priceUsd?.[0]}>
-              <input {...attrs("priceUsd")} required inputMode="decimal" maxLength={15} aria-describedby={errors.priceUsd ? "priceUsd-error sale-range" : "sale-range"} value={price} onChange={(event) => setPrice(event.target.value)} />
+            <h2>Operación y precio</h2>
+            <Field name="operationType" label="Operación" error={errors.operationType?.[0]}>
+              <select {...attrs("operationType")} value={operation} onChange={(event) => setOperation(OperationType[event.target.value as OperationType])}>
+                {operations.map((option) => <option key={option} value={option}>{operationLabels[option]}</option>)}
+              </select>
             </Field>
-            <p id="sale-range" className="agent-note">
-              Rango de venta de HABITA: USD {formatPriceLimit.format(commercialPriceLimits.sale.min)} a USD {formatPriceLimit.format(commercialPriceLimits.sale.max)}.
-            </p>
-            {rate.pending && <p role="status">Consultando el tipo de cambio…</p>}
-            {rate.data ? (
+            <Field name="originalCurrency" label="Moneda de origen" error={errors.originalCurrency?.[0]}>
+              <select {...attrs("originalCurrency")} value={currency} onChange={(event) => changeCurrency(PropertyCurrency[event.target.value as PropertyCurrency])}
+                aria-describedby="currency-note">
+                <option value="USD" disabled={currency !== "USD" && Boolean(price.trim()) && (!validPrice.success || !rate.data)}>USD · Dólares</option>
+                <option value="BOB" disabled={currency !== "BOB" && Boolean(price.trim()) && (!validPrice.success || !rate.data)}>BOB · Bolivianos</option>
+              </select>
+            </Field>
+            <p id="currency-note" className="agent-note">Al alternar una moneda con un monto válido se usa la tasa vigente para conservar su valor aproximado.</p>
+            <Field name="originalAmount" label={`${operationPriceLabels[operation]} en ${currency}`} error={errors.originalAmount?.[0]}>
+              <input {...attrs("originalAmount")} required inputMode="decimal" maxLength={15}
+                aria-describedby={errors.originalAmount ? "originalAmount-error price-range" : "price-range"}
+                value={price} onChange={(event) => setPrice(event.target.value)} />
+            </Field>
+            <p id="price-range" className="agent-note">{commercialPriceMessage(operation)}</p>
+            {!historical && rate.pending && <p role="status">Consultando el tipo de cambio…</p>}
+            {appliedRate && (
               <dl className="agent-facts">
-                <div><dt>Tipo de cambio vigente</dt><dd>1 USD = {formatRate.format(Number(rate.data.rate))} BOB</dd></div>
-                <div><dt>Precio estimado en BOB</dt><dd>{estimate === null ? "Ingresa un precio válido en USD" : `BOB ${formatAmount.format(estimate)}`}</dd></div>
+                <div>
+                  <dt>{historical ? property?.exchangeRateIsIllustrative ? "Tasa ilustrativa del registro" : "Tipo de cambio histórico" : "Tipo de cambio vigente"}</dt>
+                  <dd>1 USD = {formatRate.format(Number(appliedRate))} BOB</dd>
+                </div>
+                <div>
+                  <dt>{historical ? "Equivalencia guardada" : "Equivalencia estimada"}</dt>
+                  <dd>{estimate === null ? "Ingresa un monto válido" :
+                    currency === "USD" ? `BOB ${formatAmount.format(historical ? Number(property?.priceBob) : estimate)}`
+                      : `USD ${formatAmount.format(historical ? Number(property?.priceUsd) : estimate)}`}</dd>
+                </div>
               </dl>
-            ) : rate.error !== undefined && (
+            )}
+            {!rate.data && rate.error !== undefined && (
               <div className="agent-error">
-                <p role="alert">El tipo de cambio no está disponible. La creación o el cambio de precio requieren una cotización vigente.</p>
+                <p role="alert">El tipo de cambio vigente no está disponible. Crear un precio o cambiar su monto o moneda requiere una cotización vigente.</p>
                 <button type="button" className="button outline" onClick={rate.retry}>Consultar de nuevo</button>
               </div>
             )}
-            <p className="agent-note">La conversión es referencial. El servidor calcula el precio definitivo al crear la propiedad o cambiar el precio en USD.</p>
+            <p className="agent-note">El servidor calcula la equivalencia definitiva y conserva la tasa anterior cuando el monto y la moneda se mantienen.</p>
           </section>
           <section className="agent-panel editor-main">
             <h2>Imagen</h2>

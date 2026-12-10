@@ -118,15 +118,3 @@ export async function getOfficialExchangeRate() {
     fetchedAt: new Date(),
   };
 }
-
-export function convertUsdToBob(
-  priceUsd: Prisma.Decimal,
-  exchangeRate: Prisma.Decimal,
-): Prisma.Decimal {
-  return priceUsd
-    .mul(exchangeRate)
-    .toDecimalPlaces(
-      2,
-      Prisma.Decimal.ROUND_HALF_UP,
-    );
-}

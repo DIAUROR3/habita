@@ -19,6 +19,17 @@ enum PropertyStatus {
   APPROVED
 }
 
+enum OperationType {
+  SALE
+  RENT
+  ANTICRETICO
+}
+
+enum PropertyCurrency {
+  USD
+  BOB
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   name         String   @db.VarChar(120)
@@ -54,6 +65,11 @@ model Property {
   city String @db.VarChar(100)
   zone String @db.VarChar(100)
 
+  operationType             OperationType    @default(SALE)
+  originalCurrency          PropertyCurrency @default(USD)
+  originalAmount            Decimal          @db.Decimal(14, 2)
+  exchangeRateIsIllustrative Boolean          @default(false)
+
   priceUsd       Decimal  @db.Decimal(14, 2)
   exchangeRate   Decimal  @db.Decimal(12, 6)
   priceBob       Decimal  @db.Decimal(14, 2)
@@ -75,6 +91,7 @@ model Property {
 
   @@index([agentId, status])
   @@index([status, publishedAt])
+  @@index([status, operationType, publishedAt])
   @@index([categoryId])
   @@index([city, zone])
   @@map("properties")

@@ -73,8 +73,15 @@ HABITA mantiene rangos de demostración configurables en `src/features/propertie
 | Alquiler mensual | 20 | 100.000 |
 | Anticrético | 500 | 5.000.000 |
 
-El modelo actual aplica venta a las altas y a los cambios de precio. Los registros anteriores se conservan y las ediciones parciales validan los campos enviados. Las reglas de texto normalizan espacios y conservan los saltos de línea de la descripción.
+El rango depende de la operación y se aplica al equivalente USD sin redondear. Los registros anteriores se conservan como ventas en USD con el monto, los precios y la tasa histórica intactos. Las ediciones parciales validan los campos enviados. Las reglas de texto normalizan espacios y conservan los saltos de línea de la descripción.
 
 En los paneles, la renovación activa se inicia con clics o teclas del usuario y se limita a una solicitud cada diez segundos por pestaña. Durante el último minuto de inactividad solo el botón de continuación renueva la sesión. Consultar el estado de sesión y cargar datos en segundo plano no extiende el vencimiento.
 
 Para ejecutar las pruebas de validación y del JWT usa `node --conditions=react-server --import tsx --test tests/*.test.ts`.
+
+
+### Moneda y cotización
+
+El formulario admite USD o BOB como moneda de origen. Al guardar se conserva exactamente el importe original a centavos y se calcula la otra moneda en el servidor con Decimal y redondeo a dos decimales, mitad hacia arriba. PostgreSQL comprueba las dos direcciones de conversión. La equivalencia del formulario es orientativa y al alternar moneda utiliza la tasa vigente. Las ediciones sin cambios de monto ni moneda conservan la tasa histórica. Una operación distinta se valida con esa misma tasa si el precio permanece igual.
+
+El seed incluye ventas, alquileres mensuales y anticréticos. Su tasa se identifica como ilustrativa en la ficha y nunca se utiliza como cotización vigente. La moneda principal de visualización es una preferencia del navegador y ambos importes se mantienen visibles.

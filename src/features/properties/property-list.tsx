@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import type { PropertyStatus } from "@/generated/prisma/enums";
 import type { PropertyQuery } from "@/features/properties/property.schema";
-import { formatAmount, requestData, statusLabels, type PropertyList } from "./property-api";
+import { requestData, statusLabels, type PropertyList } from "./property-api";
+import { operationLabels } from "./operation";
+import { PropertyPrices } from "./property-prices";
 import { RequestError, StatusBadge, usePropertyRevision } from "./property-feedback";
 import { usePropertyResource } from "./use-property-resource";
 
@@ -81,13 +83,12 @@ export function PrivatePropertyList({ query, basePath, defaultStatus, showAgent 
                 <Link className="agent-property-title" href={`${basePath}/${property.id}`}>
                   {property.title} <ArrowUpRight size={16} aria-hidden="true" />
                 </Link>
-                <p>{property.category.name} · {property.zone}, {property.city}</p>
+                <p>{operationLabels[property.operationType]} · {property.category.name} · {property.zone}, {property.city}</p>
                 {showAgent && <p>Agente: {property.agent.name}</p>}
               </div>
               <StatusBadge status={property.status} />
               <div className="agent-list-price">
-                <strong>USD {formatAmount.format(Number(property.priceUsd))}</strong>
-                <span>BOB {formatAmount.format(Number(property.priceBob))}</span>
+                <PropertyPrices priceUsd={property.priceUsd} priceBob={property.priceBob} operationType={property.operationType} />
               </div>
             </li>
           ))}

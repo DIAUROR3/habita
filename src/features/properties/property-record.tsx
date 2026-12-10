@@ -1,4 +1,6 @@
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
+import { operationLabels, operationPriceLabels } from "./operation";
+import { PropertyPrices } from "./property-prices";
 import { StatusBadge } from "./property-feedback";
 import { formatAmount, formatDate, formatRate, statusLabels, type PrivateProperty } from "./property-api";
 
@@ -8,7 +10,7 @@ export function PropertyRecordHeading({ property }: { property: PrivateProperty 
       <div>
         <StatusBadge status={property.status} />
         <h1>{property.title}</h1>
-        <p>{property.category.name} · {property.zone}, {property.city}</p>
+        <p>{operationLabels[property.operationType]} · {property.category.name} · {property.zone}, {property.city}</p>
       </div>
     </header>
   );
@@ -29,10 +31,10 @@ export function PropertyRecord({ property }: { property: PrivateProperty }) {
             <div><dt>Agente</dt><dd>{property.agent.name}</dd></div>
             <div><dt>Categoría</dt><dd>{property.category.name}</dd></div>
             <div><dt>Ubicación</dt><dd>{property.zone}, {property.city}</dd></div>
-            <div><dt>Precio en USD</dt><dd>USD {formatAmount.format(Number(property.priceUsd))}</dd></div>
-            <div><dt>Precio en BOB</dt><dd>BOB {formatAmount.format(Number(property.priceBob))}</dd></div>
+            <div><dt>{operationPriceLabels[property.operationType]}</dt><dd><PropertyPrices priceUsd={property.priceUsd} priceBob={property.priceBob} operationType={property.operationType} /></dd></div>
+            <div><dt>Monto original</dt><dd>{property.originalCurrency} {formatAmount.format(Number(property.originalAmount))}</dd></div>
             <div>
-              <dt>Tipo de cambio aplicado</dt>
+              <dt>{property.exchangeRateIsIllustrative ? "Tasa ilustrativa de demostración" : "Tipo de cambio histórico aplicado"}</dt>
               <dd>1 USD = {formatRate.format(Number(property.exchangeRate))} BOB</dd>
               <dd><time dateTime={property.exchangeRateAt}>{formatDate.format(new Date(property.exchangeRateAt))}</time></dd>
             </div>

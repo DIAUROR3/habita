@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { propertyIdSchema } from "@/features/properties/property.schema";
-import { PropertyPrices } from "@/features/public-portal/property-card";
+import { CurrencyPreference, PropertyPrices } from "@/features/properties/property-prices";
+import { operationLabels, operationPriceLabels } from "@/features/properties/operation";
 import { PropertyPhoto } from "@/features/public-portal/property-photo";
 import { AppError } from "@/server/http/errors";
 import { getPublicProperty } from "@/server/properties/property.service";
@@ -42,7 +43,7 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
     <article className="wrap detail">
       <Link className="text-link back-link" href="/propiedades"><ArrowLeft size={17} aria-hidden="true" /> Volver al catálogo</Link>
       <header className="detail-heading">
-        <p className="eyebrow"><span className="bronze-line" /> {property.category.name}</p>
+        <p className="eyebrow"><span className="bronze-line" /> {operationLabels[property.operationType]} · {property.category.name}</p>
         <h1>{property.title}</h1>
         <p className="location"><MapPin size={18} aria-hidden="true" /> {property.zone}, {property.city}</p>
       </header>
@@ -51,7 +52,12 @@ export default async function PropertyPage({ params }: PageProps<"/propiedades/[
         <aside className="detail-facts" aria-labelledby="facts-title">
           <h2 id="facts-title">Datos de la propiedad</h2>
           <dl>
-            <div><dt>Precio</dt><dd><PropertyPrices priceUsd={property.priceUsd} priceBob={property.priceBob} /></dd></div>
+            <div>
+              <dt>{operationPriceLabels[property.operationType]}</dt>
+              <dd><PropertyPrices priceUsd={property.priceUsd.toString()} priceBob={property.priceBob.toString()} operationType={property.operationType} /></dd>
+              {property.exchangeRateIsIllustrative && <dd className="agent-note">Conversión ilustrativa de demostración.</dd>}
+              <dd><CurrencyPreference /></dd>
+            </div>
             <div><dt>Agente</dt><dd>{property.agent.name}</dd></div>
             <div><dt>Ubicación</dt><dd>{property.zone}, {property.city}</dd></div>
             {property.publishedAt && (

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { commercialPriceLimits, formatPriceLimit, type Operation } from "./commercial-policy";
+import { commercialPriceLimits, commercialPriceMessage } from "./commercial-policy";
+import { OperationType, PropertyCurrency } from "./operation";
 import { propertyTextSchema } from "./property-text";
 
 const imageUrlSchema = z
@@ -14,32 +15,58 @@ const imageUrlSchema = z
   .nullable()
   .optional();
 
-export function commercialPriceSchema(operation: Operation) {
+export const originalAmountSchema = z.string()
+  .trim()
+  .regex(/^\d{1,12}(\.\d{1,2})?$/, "Ingresa un monto válido con hasta dos decimales.")
+  .refine((value) => Number(value) > 0, "El monto debe ser mayor que cero.");
+
+export function commercialPriceSchema(operation: OperationType) {
   const { min, max } = commercialPriceLimits[operation];
-  return z.string()
-    .trim()
-    .regex(/^\d{1,12}(\.\d{1,2})?$/, "Ingresa un precio válido con hasta dos decimales.")
-    .refine((value) => Number(value) >= min && Number(value) <= max,
-      `El precio debe estar entre USD ${formatPriceLimit.format(min)} y USD ${formatPriceLimit.format(max)}.`);
+  return originalAmountSchema.refine((amount) => Number(amount) >= min && Number(amount) <= max,
+    commercialPriceMessage(operation));
 }
 
-export const createPropertySchema = z.strictObject({
+const propertyFields = z.strictObject({
   title: propertyTextSchema("title"),
   description: propertyTextSchema("description"),
   city: propertyTextSchema("city"),
   zone: propertyTextSchema("zone"),
   categoryId: z.uuid("Selecciona una categoría válida."),
   imageUrl: imageUrlSchema,
-  priceUsd: commercialPriceSchema("sale"),
+  operationType: z.enum(OperationType).optional(),
+  originalCurrency: z.enum(PropertyCurrency).optional(),
+  originalAmount: originalAmountSchema.optional(),
+  // Entrada compatible para clientes que registraban directamente un importe en USD.
+  priceUsd: originalAmountSchema.optional(),
 });
 
-export const updatePropertySchema =
-  createPropertySchema
-    .partial()
-    .refine(
-      (value) => Object.keys(value).length > 0,
-      "Debes proporcionar al menos un campo",
-    );
+type PriceFields = Pick<z.infer<typeof propertyFields>, "originalCurrency" | "originalAmount" | "priceUsd">;
+
+function validatePriceFields(value: PriceFields, context: z.RefinementCtx, required: boolean) {
+  const { originalCurrency, originalAmount, priceUsd } = value;
+  const issue = (message: string) => context.addIssue({ code: "custom", path: ["originalAmount"], message });
+
+  if (priceUsd !== undefined && (originalCurrency !== undefined || originalAmount !== undefined)) {
+    issue("Envía un solo monto original con su moneda.");
+  } else if ((originalCurrency === undefined) !== (originalAmount === undefined)) {
+    issue("Indica el monto y la moneda de origen.");
+  } else if (required && priceUsd === undefined && originalAmount === undefined) {
+    issue("Ingresa el monto y la moneda de origen.");
+  }
+}
+
+export const createPropertySchema = propertyFields.superRefine((value, context) => {
+  validatePriceFields(value, context, true);
+  const usd = value.priceUsd ?? (value.originalCurrency === "USD" ? value.originalAmount : undefined);
+  const operation = value.operationType ?? "SALE";
+  if (usd !== undefined && !commercialPriceSchema(operation).safeParse(usd).success) {
+    context.addIssue({ code: "custom", path: [value.priceUsd === undefined ? "originalAmount" : "priceUsd"], message: commercialPriceMessage(operation) });
+  }
+});
+
+export const updatePropertySchema = propertyFields.partial()
+  .refine((value) => Object.keys(value).length > 0, "Debes proporcionar al menos un campo")
+  .superRefine((value, context) => validatePriceFields(value, context, false));
 
 export const propertyIdSchema = z.uuid();
 
@@ -49,6 +76,8 @@ export const propertyQuerySchema = z.object({
   city: z.string().trim().max(100).optional(),
 
   categoryId: z.uuid().optional(),
+
+  operationType: z.enum(OperationType).optional(),
 
   status: z
     .enum([

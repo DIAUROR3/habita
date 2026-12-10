@@ -3,6 +3,7 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
+import { calculatePropertyAmounts } from "../src/server/properties/property-pricing";
 
 import {
   PrismaClient,
@@ -12,6 +13,8 @@ import {
 import {
   Role,
   PropertyStatus,
+  type OperationType,
+  type PropertyCurrency,
 } from "../src/generated/prisma/enums";
 
 const connectionString = process.env.DATABASE_URL;
@@ -60,7 +63,11 @@ const users = [
   },
 ];
 
-const properties = [
+const properties: {
+  id: string; title: string; description: string; city: string; zone: string; category: string;
+  originalAmount: string; originalCurrency?: PropertyCurrency; operationType?: OperationType;
+  status: PropertyStatus; agent: string;
+}[] = [
   {
     id: "10000000-0000-4000-8000-000000000001",
     title: "Departamento moderno en Calacoto",
@@ -69,7 +76,7 @@ const properties = [
     city: "La Paz",
     zone: "Calacoto",
     category: "departamento",
-    priceUsd: "125000",
+    originalAmount: "125000",
     status: PropertyStatus.APPROVED,
     agent: "agente@habita.demo",
   },
@@ -81,7 +88,7 @@ const properties = [
     city: "La Paz",
     zone: "Achumani",
     category: "casa",
-    priceUsd: "245000",
+    originalAmount: "245000",
     status: PropertyStatus.APPROVED,
     agent: "agente@habita.demo",
   },
@@ -93,7 +100,7 @@ const properties = [
     city: "Santa Cruz",
     zone: "Equipetrol",
     category: "departamento",
-    priceUsd: "98000",
+    originalAmount: "98000",
     status: PropertyStatus.APPROVED,
     agent: "agente2@habita.demo",
   },
@@ -105,7 +112,7 @@ const properties = [
     city: "Cochabamba",
     zone: "Tiquipaya",
     category: "terreno",
-    priceUsd: "65000",
+    originalAmount: "65000",
     status: PropertyStatus.APPROVED,
     agent: "agente2@habita.demo",
   },
@@ -117,7 +124,7 @@ const properties = [
     city: "La Paz",
     zone: "Sopocachi",
     category: "oficina",
-    priceUsd: "89000",
+    originalAmount: "89000",
     status: PropertyStatus.IN_REVIEW,
     agent: "agente@habita.demo",
   },
@@ -129,7 +136,7 @@ const properties = [
     city: "La Paz",
     zone: "Mallasilla",
     category: "casa",
-    priceUsd: "185000",
+    originalAmount: "185000",
     status: PropertyStatus.RETURNED,
     agent: "agente@habita.demo",
   },
@@ -141,7 +148,7 @@ const properties = [
     city: "La Paz",
     zone: "Miraflores",
     category: "local-comercial",
-    priceUsd: "75000",
+    originalAmount: "75000",
     status: PropertyStatus.DRAFT,
     agent: "agente@habita.demo",
   },
@@ -153,8 +160,34 @@ const properties = [
     city: "La Paz",
     zone: "San Miguel",
     category: "departamento",
-    priceUsd: "110000",
+    originalAmount: "110000",
     status: PropertyStatus.DRAFT,
+    agent: "agente2@habita.demo",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000009",
+    title: "Departamento en alquiler en Cala Cala",
+    description: "Departamento de dos dormitorios con lavandería y acceso a transporte. El alquiler se paga mensualmente.",
+    city: "Cochabamba",
+    zone: "Cala Cala",
+    category: "departamento",
+    operationType: "RENT",
+    originalCurrency: "BOB",
+    originalAmount: "3800",
+    status: PropertyStatus.APPROVED,
+    agent: "agente@habita.demo",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000010",
+    title: "Casa en anticrético en Irpavi",
+    description: "Casa de tres dormitorios con patio y espacio de estacionamiento. El monto corresponde al anticrético completo.",
+    city: "La Paz",
+    zone: "Irpavi",
+    category: "casa",
+    operationType: "ANTICRETICO",
+    originalCurrency: "USD",
+    originalAmount: "30000",
+    status: PropertyStatus.APPROVED,
     agent: "agente2@habita.demo",
   },
 ];
@@ -216,13 +249,9 @@ async function main() {
             where: { slug: item.category },
           });
 
-        const priceUsd = new Prisma.Decimal(
-          item.priceUsd,
-        );
-
-        const priceBob = priceUsd
-          .mul(DEMO_RATE)
-          .toDecimalPlaces(2);
+        const originalCurrency = item.originalCurrency ?? "USD";
+        const originalAmount = new Prisma.Decimal(item.originalAmount);
+        const prices = calculatePropertyAmounts(originalAmount, originalCurrency, DEMO_RATE);
 
         const createdAt = new Date(
           Date.now() - 3 * 24 * 60 * 60 * 1000,
@@ -243,8 +272,11 @@ async function main() {
             description: item.description,
             city: item.city,
             zone: item.zone,
-            priceUsd,
-            priceBob,
+            operationType: item.operationType ?? "SALE",
+            originalAmount,
+            originalCurrency,
+            ...prices,
+            exchangeRateIsIllustrative: true,
             exchangeRate: DEMO_RATE,
             exchangeRateAt: createdAt,
             status: item.status,

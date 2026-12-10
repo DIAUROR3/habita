@@ -3,6 +3,8 @@ import Form from "next/form";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { propertyQuerySchema } from "@/features/properties/property.schema";
+import { operationLabels, operations } from "@/features/properties/operation";
+import { CurrencyPreference } from "@/features/properties/property-prices";
 import { PropertyCard } from "@/features/public-portal/property-card";
 import { listCategories } from "@/server/categories/category.service";
 import { listPublicCities, listPublicProperties } from "@/server/properties/property.service";
@@ -19,6 +21,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
     search: first(raw.search),
     city: first(raw.city) || undefined,
     categoryId: first(raw.categoryId) || undefined,
+    operationType: first(raw.operationType) || undefined,
     page: first(raw.page),
     limit: PAGE_SIZE,
   });
@@ -41,13 +44,14 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
   ]);
   const totalPages = Math.min(pagination.totalPages, MAX_PAGE);
   const selectedCity = cities.find((city) => city.toLocaleLowerCase("es-BO") === query.city?.toLocaleLowerCase("es-BO")) ?? query.city;
-  const hasFilters = Boolean(query.search || query.city || query.categoryId);
+  const hasFilters = Boolean(query.search || query.city || query.categoryId || query.operationType);
 
   function pageHref(page: number) {
     const params = new URLSearchParams();
     if (query.search) params.set("search", query.search);
     if (query.city) params.set("city", query.city);
     if (query.categoryId) params.set("categoryId", query.categoryId);
+    if (query.operationType) params.set("operationType", query.operationType);
     if (page > 1) params.set("page", String(page));
     return `/propiedades${params.size ? `?${params}` : ""}`;
   }
@@ -58,7 +62,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
         <p className="eyebrow"><span className="bronze-line" /> Catálogo público</p>
         <h1>Propiedades en Bolivia</h1>
       </header>
-      <Form action="/propiedades" className="filters" key={pageHref(query.page)}>
+      <Form action="/propiedades" className="filters operation-filters" key={pageHref(query.page)}>
         <div className="field">
           <label htmlFor="search">Título de la propiedad</label>
           <input id="search" name="search" type="search" defaultValue={query.search} maxLength={160} placeholder="Ej. Departamento con terraza" />
@@ -80,11 +84,21 @@ export default async function CatalogPage({ searchParams }: PageProps<"/propieda
             {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="operation">Operación</label>
+          <select id="operation" name="operationType" defaultValue={query.operationType ?? ""}>
+            <option value="">Todas las operaciones</option>
+            {operations.map((operation) => <option key={operation} value={operation}>{operationLabels[operation]}</option>)}
+          </select>
+        </div>
         <button className="button" type="submit"><Search size={17} aria-hidden="true" /> Buscar</button>
       </Form>
       <div className="results-heading">
         <h2>{pagination.total === 1 ? "1 propiedad" : `${pagination.total} propiedades`}</h2>
-        {hasFilters && <Link className="text-link" href="/propiedades">Limpiar filtros</Link>}
+        <div className="catalog-result-actions">
+          {hasFilters && <Link className="text-link" href="/propiedades">Limpiar filtros</Link>}
+          <CurrencyPreference />
+        </div>
       </div>
       {items.length ? (
         <div className="property-grid">

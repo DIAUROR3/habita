@@ -1,4 +1,4 @@
-import type { PropertyStatus, Role } from "@/generated/prisma/enums";
+import type { OperationType, PropertyCurrency, PropertyStatus, Role } from "@/generated/prisma/enums";
 
 export const agentPath = "/dashboard/agente";
 export const supervisorPath = "/dashboard/supervisor";
@@ -34,6 +34,10 @@ export type PrivateProperty = {
   city: string;
   zone: string;
   status: PropertyStatus;
+  operationType: OperationType;
+  originalCurrency: PropertyCurrency;
+  originalAmount: string;
+  exchangeRateIsIllustrative: boolean;
   priceUsd: string;
   priceBob: string;
   exchangeRate: string;
