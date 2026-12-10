@@ -1,0 +1,512 @@
+import "server-only";
+
+import { Prisma } from "@/generated/prisma/client";
+
+import { prisma } from "@/server/db/prisma";
+import { AppError } from "@/server/http/errors";
+
+import {
+  ensureCategoryExists,
+} from "@/server/categories/category.service";
+
+import {
+  getOfficialExchangeRate,
+  convertUsdToBob,
+} from "@/server/exchange-rate/exchange-rate.service";
+
+import {
+  privatePropertySelect,
+  publicPropertySelect,
+} from "./property.select";
+
+import type {
+  CreatePropertyInput,
+  UpdatePropertyInput,
+  PropertyQuery,
+} from "@/features/properties/property.schema";
+
+import type { Role } from "@/generated/prisma/enums";
+
+type PropertyActor = {
+  id: string;
+  role: Role;
+};
+
+const MAX_PRICE = new Prisma.Decimal(
+  "999999999999.99",
+);
+
+// ============================================
+// VALIDACIONES INTERNAS
+// ============================================
+
+function assertAgent(actor: PropertyActor): void {
+  if (actor.role !== "AGENT") {
+    throw new AppError(
+      403,
+      "FORBIDDEN",
+      "Esta operación está reservada para agentes",
+    );
+  }
+}
+
+function validateConvertedPrice(
+  price: Prisma.Decimal,
+): void {
+  if (price.lte(0) || price.gt(MAX_PRICE)) {
+    throw new AppError(
+      422,
+      "INVALID_CONVERTED_PRICE",
+      "El precio convertido supera los límites permitidos",
+    );
+  }
+}
+
+function getPrivateScope(
+  actor: PropertyActor,
+): Prisma.PropertyWhereInput {
+  if (actor.role === "AGENT") {
+    return {
+      deletedAt: null,
+      agentId: actor.id,
+    };
+  }
+
+  if (actor.role === "SUPERVISOR") {
+    return {
+      deletedAt: null,
+      status: {
+        in: [
+          "IN_REVIEW",
+          "RETURNED",
+          "APPROVED",
+        ],
+      },
+    };
+  }
+
+  throw new AppError(
+    403,
+    "FORBIDDEN",
+    "No tienes permisos para consultar propiedades",
+  );
+}
+
+function getSearchFilters(
+  query: PropertyQuery,
+): Prisma.PropertyWhereInput {
+  return {
+    ...(query.search
+      ? {
+          OR: [
+            {
+              title: {
+                contains: query.search,
+                mode: "insensitive",
+              },
+            },
+            {
+              description: {
+                contains: query.search,
+                mode: "insensitive",
+              },
+            },
+            {
+              zone: {
+                contains: query.search,
+                mode: "insensitive",
+              },
+            },
+          ],
+        }
+      : {}),
+
+    ...(query.city
+      ? {
+          city: {
+            equals: query.city,
+            mode: "insensitive",
+          },
+        }
+      : {}),
+
+    ...(query.categoryId
+      ? {
+          categoryId: query.categoryId,
+        }
+      : {}),
+  };
+}
+
+function propertyNotFound(): AppError {
+  return new AppError(
+    404,
+    "PROPERTY_NOT_FOUND",
+    "La propiedad no existe o no está disponible",
+  );
+}
+
+function propertyConflict(): AppError {
+  return new AppError(
+    409,
+    "PROPERTY_CONFLICT",
+    "La propiedad cambió de estado o fue modificada. Actualiza la información.",
+  );
+}
+
+// ============================================
+// CREAR PROPIEDAD
+// ============================================
+
+export async function createProperty(
+  actor: PropertyActor,
+  input: CreatePropertyInput,
+) {
+  assertAgent(actor);
+
+  await ensureCategoryExists(input.categoryId);
+
+  const exchange = await getOfficialExchangeRate();
+
+  const priceUsd = new Prisma.Decimal(
+    input.priceUsd,
+  );
+
+  const priceBob = convertUsdToBob(
+    priceUsd,
+    exchange.rate,
+  );
+
+  validateConvertedPrice(priceBob);
+
+  return prisma.$transaction(async (tx) => {
+    const property = await tx.property.create({
+      data: {
+        title: input.title,
+        description: input.description,
+        city: input.city,
+        zone: input.zone,
+        imageUrl: input.imageUrl ?? null,
+
+        categoryId: input.categoryId,
+        agentId: actor.id,
+
+        priceUsd,
+        priceBob,
+        exchangeRate: exchange.rate,
+        exchangeRateAt: exchange.fetchedAt,
+
+        status: "DRAFT",
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    await tx.reviewHistory.create({
+      data: {
+        propertyId: property.id,
+        actorId: actor.id,
+        previousStatus: null,
+        newStatus: "DRAFT",
+      },
+    });
+
+    return tx.property.findUniqueOrThrow({
+      where: {
+        id: property.id,
+      },
+      select: privatePropertySelect,
+    });
+  });
+}
+
+// ============================================
+// LISTAR PROPIEDADES PRIVADAS
+// ============================================
+
+export async function listPrivateProperties(
+  actor: PropertyActor,
+  query: PropertyQuery,
+) {
+  const where: Prisma.PropertyWhereInput = {
+    AND: [
+      getPrivateScope(actor),
+      getSearchFilters(query),
+      ...(query.status
+        ? [{ status: query.status }]
+        : []),
+    ],
+  };
+
+  const [items, total] = await prisma.$transaction([
+    prisma.property.findMany({
+      where,
+      select: privatePropertySelect,
+      orderBy: [
+        { updatedAt: "desc" },
+        { id: "desc" },
+      ],
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    }),
+
+    prisma.property.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
+}
+
+// ============================================
+// CONSULTAR PROPIEDAD PRIVADA
+// ============================================
+
+export async function getPrivateProperty(
+  actor: PropertyActor,
+  propertyId: string,
+) {
+  const property = await prisma.property.findFirst({
+    where: {
+      id: propertyId,
+      ...getPrivateScope(actor),
+    },
+    select: privatePropertySelect,
+  });
+
+  if (!property) {
+    throw propertyNotFound();
+  }
+
+  return property;
+}
+
+// ============================================
+// EDITAR PROPIEDAD
+// ============================================
+
+export async function updateProperty(
+  actor: PropertyActor,
+  propertyId: string,
+  input: UpdatePropertyInput,
+) {
+  assertAgent(actor);
+
+  const existing = await getPrivateProperty(
+    actor,
+    propertyId,
+  );
+
+  if (
+    existing.status !== "DRAFT" &&
+    existing.status !== "RETURNED"
+  ) {
+    throw new AppError(
+      409,
+      "INVALID_PROPERTY_STATUS",
+      "Solo puedes editar borradores o propiedades devueltas",
+    );
+  }
+
+  if (input.categoryId !== undefined) {
+    await ensureCategoryExists(input.categoryId);
+  }
+
+  const data: Prisma.PropertyUncheckedUpdateInput = {
+    ...(input.title !== undefined
+      ? { title: input.title }
+      : {}),
+
+    ...(input.description !== undefined
+      ? { description: input.description }
+      : {}),
+
+    ...(input.city !== undefined
+      ? { city: input.city }
+      : {}),
+
+    ...(input.zone !== undefined
+      ? { zone: input.zone }
+      : {}),
+
+    ...(input.imageUrl !== undefined
+      ? { imageUrl: input.imageUrl }
+      : {}),
+
+    ...(input.categoryId !== undefined
+      ? { categoryId: input.categoryId }
+      : {}),
+  };
+
+  if (input.priceUsd !== undefined) {
+    const priceUsd = new Prisma.Decimal(
+      input.priceUsd,
+    );
+
+    if (!priceUsd.eq(existing.priceUsd)) {
+      const exchange =
+        await getOfficialExchangeRate();
+
+      const priceBob = convertUsdToBob(
+        priceUsd,
+        exchange.rate,
+      );
+
+      validateConvertedPrice(priceBob);
+
+      data.priceUsd = priceUsd;
+      data.priceBob = priceBob;
+      data.exchangeRate = exchange.rate;
+      data.exchangeRateAt = exchange.fetchedAt;
+    }
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.property.updateMany({
+      where: {
+        id: propertyId,
+        agentId: actor.id,
+        deletedAt: null,
+        status: existing.status,
+        updatedAt: existing.updatedAt,
+      },
+      data,
+    });
+
+    if (result.count !== 1) {
+      throw propertyConflict();
+    }
+
+    return tx.property.findUniqueOrThrow({
+      where: {
+        id: propertyId,
+      },
+      select: privatePropertySelect,
+    });
+  });
+}
+
+// ============================================
+// ELIMINACIÓN LÓGICA
+// ============================================
+
+export async function deleteProperty(
+  actor: PropertyActor,
+  propertyId: string,
+) {
+  assertAgent(actor);
+
+  const existing = await getPrivateProperty(
+    actor,
+    propertyId,
+  );
+
+  if (existing.status !== "DRAFT") {
+    throw new AppError(
+      409,
+      "INVALID_PROPERTY_STATUS",
+      "Solo puedes eliminar propiedades en borrador",
+    );
+  }
+
+  const result = await prisma.property.updateMany({
+    where: {
+      id: propertyId,
+      agentId: actor.id,
+      status: "DRAFT",
+      deletedAt: null,
+      updatedAt: existing.updatedAt,
+    },
+    data: {
+      deletedAt: new Date(),
+    },
+  });
+
+  if (result.count !== 1) {
+    throw propertyConflict();
+  }
+
+  return {
+    id: propertyId,
+    deleted: true,
+  };
+}
+
+// ============================================
+// CATÁLOGO PÚBLICO
+// ============================================
+
+export async function listPublicProperties(
+  query: PropertyQuery,
+) {
+  const where: Prisma.PropertyWhereInput = {
+    AND: [
+      {
+        status: "APPROVED",
+        deletedAt: null,
+        publishedAt: {
+          not: null,
+        },
+      },
+      getSearchFilters(query),
+    ],
+  };
+
+  const [items, total] = await prisma.$transaction([
+    prisma.property.findMany({
+      where,
+      select: publicPropertySelect,
+      orderBy: [
+        { publishedAt: "desc" },
+        { id: "desc" },
+      ],
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    }),
+
+    prisma.property.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
+}
+
+// ============================================
+// DETALLE PÚBLICO
+// ============================================
+
+export async function getPublicProperty(
+  propertyId: string,
+) {
+  const property = await prisma.property.findFirst({
+    where: {
+      id: propertyId,
+      status: "APPROVED",
+      deletedAt: null,
+      publishedAt: {
+        not: null,
+      },
+    },
+    select: publicPropertySelect,
+  });
+
+  if (!property) {
+    throw propertyNotFound();
+  }
+
+  return property;
+}
